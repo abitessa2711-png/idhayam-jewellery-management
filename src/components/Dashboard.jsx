@@ -1,12 +1,13 @@
 import React from 'react'
 import { Package, ShoppingBag, AlertTriangle, TrendingUp, PlusCircle } from 'lucide-react'
+import { getItemTotalWeight } from '../utils/productUtils'
 
 const Dashboard = ({ products = [], sales = [], setActiveTab }) => {
   // Only consider active products with positive weight (>0) and positive quantity (>0)
   const validProducts = products.filter(p => (parseFloat(p.weight) || 0) > 0 && (parseInt(p.quantity) || 0) > 0)
 
   // Aggregate Stats
-  const totalWeight = validProducts.reduce((s, p) => s + ((p.quantity || 0) * (parseFloat(p.weight) || 0)), 0)
+  const totalWeight = validProducts.reduce((s, p) => s + getItemTotalWeight(p), 0)
   const totalQty    = validProducts.reduce((s, p) => s + (p.quantity || 0), 0)
   
   const productGroups = {};
@@ -16,7 +17,7 @@ const Dashboard = ({ products = [], sales = [], setActiveTab }) => {
       productGroups[key] = { ...p, totalQuantity: 0, totalWeight: 0 };
     }
     productGroups[key].totalQuantity += (p.quantity || 0);
-    productGroups[key].totalWeight += ((p.quantity || 0) * (parseFloat(p.weight) || 0));
+    productGroups[key].totalWeight += getItemTotalWeight(p);
   });
   
   // Low stock warning: Only for items that are active in stock but low in quantity (0 < totalQuantity < 3)

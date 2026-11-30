@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { MASTER_DATA } from '../data/masterData'
-import { Plus, Package } from 'lucide-react'
+import { Plus, Package, Layers } from 'lucide-react'
+import { isWholesaleItem } from '../utils/productUtils'
 
 const CATEGORIES = Object.keys(MASTER_DATA)
 
@@ -84,6 +85,30 @@ const AddStock = ({ onAddProduct }) => {
 
         <form onSubmit={handleSubmit}>
           <div className="form-grid">
+            {isWholesaleItem(formData.category, formData.subcategory, formData.variant, formData.detail) && (
+              <div style={{
+                gridColumn: '1 / -1',
+                padding: '12px 16px',
+                background: 'rgba(212, 175, 55, 0.1)',
+                border: '1.5px solid var(--gold)',
+                borderRadius: '10px',
+                color: '#6e4f00',
+                fontSize: '13px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                marginBottom: '8px'
+              }}>
+                <Layers size={20} color="var(--gold)" />
+                <div>
+                  <strong>🏷️ மொத்த விற்பனை இருப்பு (Wholesale Batch Concept):</strong>
+                  <div style={{ marginTop: '2px', fontSize: '12px' }}>
+                    மெட்டி &amp; பாம்பே கொலுசுகளுக்கு நீங்கள் உள்ளிடும் எடை என்பது மொத்த பீஸ்களுக்கான மொத்த எடை (Total Batch Weight) ஆகும். ஒரே ரகத்தில் ஏற்கனவே இருப்பு இருந்தால் மொத்த சரக்கில் தானாக இணைக்கப்படும்.
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="form-group">
               <label>பிரிவு (Category) *</label>
               <select 
@@ -136,10 +161,14 @@ const AddStock = ({ onAddProduct }) => {
             )}
 
             <div className="form-group">
-              <label>எடை (Weight g) *</label>
+              <label>
+                {isWholesaleItem(formData.category, formData.subcategory, formData.variant, formData.detail) 
+                  ? 'மொத்த எடை (Total Batch Weight g) *' 
+                  : 'எடை (Weight g) *'}
+              </label>
               <input 
                 type="number" step="any" min="0"
-                placeholder="எகா: 71.820"
+                placeholder={isWholesaleItem(formData.category, formData.subcategory, formData.variant, formData.detail) ? "எகா: 100.000 (மொத்த எடை)" : "எகா: 71.820"}
                 value={formData.weight}
                 onChange={e => setFormData({ ...formData, weight: e.target.value })}
                 required 
@@ -147,10 +176,14 @@ const AddStock = ({ onAddProduct }) => {
             </div>
 
             <div className="form-group">
-              <label>எண்ணிக்கை (Quantity pcs) *</label>
+              <label>
+                {isWholesaleItem(formData.category, formData.subcategory, formData.variant, formData.detail) 
+                  ? 'மொத்த எண்ணிக்கை (Total Quantity pcs) *' 
+                  : 'எண்ணிக்கை (Quantity pcs) *'}
+              </label>
               <input 
                 type="number" step="any" min="0"
-                placeholder="எகா: 1"
+                placeholder={isWholesaleItem(formData.category, formData.subcategory, formData.variant, formData.detail) ? "எகா: 10" : "எகா: 1"}
                 value={formData.quantity}
                 onChange={e => setFormData({ ...formData, quantity: e.target.value })}
                 required 

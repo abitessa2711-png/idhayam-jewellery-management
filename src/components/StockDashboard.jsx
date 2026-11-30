@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Trash2, Search, Filter, RotateCcw } from 'lucide-react'
 import { MASTER_DATA } from '../data/masterData'
+import { isWholesaleProduct, getItemTotalWeight } from '../utils/productUtils'
 
 const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admin' }) => {
   const [searchQuery, setSearchQuery] = useState('')
@@ -102,7 +103,7 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
   })
 
   // Calculations for stats card
-  const totalWeight = filteredProducts.reduce((s, p) => s + ((p.quantity || 0) * (parseFloat(p.weight) || 0)), 0)
+  const totalWeight = filteredProducts.reduce((s, p) => s + getItemTotalWeight(p), 0)
   const totalQuantity = filteredProducts.reduce((s, p) => s + (p.quantity || 0), 0)
 
   return (
@@ -251,24 +252,34 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
               </thead>
               <tbody>
                 {filteredProducts.map((item, idx) => {
-                  const itemTotalWeight = (item.quantity || 0) * (parseFloat(item.weight) || 0)
+                  const isWholesale = isWholesaleProduct(item)
+                  const itemTotalWeight = getItemTotalWeight(item)
                   return (
                     <tr key={item.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td className="hide-mobile" style={{ textAlign: 'center', color: 'var(--text-sub)', fontWeight: 500 }}>{idx + 1}</td>
                       <td className="hide-mobile">
                         <span style={{
-                          background: 'rgba(212, 175, 55, 0.08)',
-                          color: 'var(--gold)',
+                          background: isWholesale ? 'rgba(46, 125, 50, 0.08)' : 'rgba(212, 175, 55, 0.08)',
+                          color: isWholesale ? '#2E7D32' : 'var(--gold)',
                           padding: '3px 8px',
                           borderRadius: '4px',
                           fontSize: '12px',
-                          fontWeight: 600
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
                         }}>
                           {item.category}
+                          {isWholesale && <span style={{ fontSize: '10px', background: '#2E7D32', color: '#fff', padding: '1px 4px', borderRadius: '3px' }}>ஹோல்சேல்</span>}
                         </span>
                       </td>
                       <td style={{ fontWeight: 600 }}>
                         {item.variant || item.subcategory || '—'}
+                        {isWholesale && (
+                          <span className="show-mobile" style={{ fontSize: '10px', background: '#2E7D32', color: '#fff', padding: '1px 5px', borderRadius: '3px', marginLeft: '6px' }}>
+                            ஹோல்சேல்
+                          </span>
+                        )}
                         <div className="show-mobile" style={{ fontSize: '11px', color: 'var(--gold)', fontWeight: 'normal', marginTop: '2px' }}>
                           {item.category}
                         </div>
@@ -281,8 +292,13 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
                       <td className="hide-mobile" style={{ color: 'var(--text-sub)' }}>{item.detail && !item.detail.includes('#') ? item.detail : '—'}</td>
                       <td style={{ textAlign: 'right', fontWeight: 500 }}>
                         {parseFloat(item.weight || 0).toFixed(3)}
+                        {isWholesale && item.quantity > 0 && (
+                          <div style={{ fontSize: '10px', color: 'var(--text-sub)' }}>
+                            மொத்தம் (~{(item.weight / item.quantity).toFixed(3)}g/pc)
+                          </div>
+                        )}
                       </td>
-                      <td style={{ textAlign: 'center', fontWeight: 600, color: 'var(--gold)' }}>
+                      <td style={{ textAlign: 'center', fontWeight: 600, color: isWholesale ? '#2E7D32' : 'var(--gold)' }}>
                         {item.quantity}
                       </td>
                       <td className="hide-mobile" style={{ textAlign: 'right', fontWeight: 700 }}>

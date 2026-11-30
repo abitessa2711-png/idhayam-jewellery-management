@@ -11,6 +11,7 @@ import SoldItems      from './components/SoldItems'
 import StockDashboard from './components/StockDashboard'
 import { supabase }   from './supabaseClient'
 import OldBuyback     from './components/OldBuyback'
+import { isWholesaleItem } from './utils/productUtils'
 
 export default function App() {
   // ── Auth ───────────────────────────────────────────────────────────────────
@@ -324,43 +325,88 @@ export default function App() {
 
     const newWeight = parseFloat(newProduct.weight || 0)
     const newQty = parseInt(newProduct.quantity || 0)
+    const isWholesale = isWholesaleItem(newProduct.category, newProduct.subcategory, newProduct.variant, newProduct.detail)
 
-    // 4. Check for an existing stock entry with the same characteristics and exact unit weight
-    const { data: existingEntries } = await supabase
-      .from('stock_entries')
-      .select('*')
-      .eq('category_id', category.id)
-      .eq('subcategory_id', subcategory?.id || null)
-      .eq('variant_id', variant?.id || null)
-      .eq('detail', newProduct.detail || '')
-      .eq('weight', newWeight)
-
-    if (existingEntries && existingEntries.length > 0) {
-      // Update existing stock entry quantity (unit weight stays the same)
-      const matchedEntry = existingEntries[0]
-      const updatedQty = parseInt(matchedEntry.quantity || 0) + newQty
-
-      const { error: updateErr } = await supabase
+    if (isWholesale) {
+      // 4. For Wholesale items (மெட்டி & பாம்பே கொலுசு):
+      // Pool/Merge into an existing batch for the same category, subcategory, variant, detail
+      const { data: existingEntries } = await supabase
         .from('stock_entries')
-        .update({ quantity: updatedQty })
-        .eq('id', matchedEntry.id)
+        .select('*')
+        .eq('category_id', category.id)
+        .eq('subcategory_id', subcategory?.id || null)
+        .eq('variant_id', variant?.id || null)
+        .eq('detail', newProduct.detail || '')
 
-      if (updateErr) throw updateErr
+      if (existingEntries && existingEntries.length > 0) {
+        // Merge into existing wholesale batch
+        const matchedEntry = existingEntries[0]
+        const updatedQty = (parseInt(matchedEntry.quantity) || 0) + newQty
+        const updatedWeight = (parseFloat(matchedEntry.weight) || 0) + newWeight
+
+        const { error: updateErr } = await supabase
+          .from('stock_entries')
+          .update({ 
+            quantity: updatedQty,
+            weight: parseFloat(updatedWeight.toFixed(3))
+          })
+          .eq('id', matchedEntry.id)
+
+        if (updateErr) throw updateErr
+      } else {
+        // Insert new wholesale stock entry
+        const insertData = {
+          category_id: category.id,
+          subcategory_id: subcategory?.id || null,
+          variant_id: variant?.id || null,
+          weight: newWeight,
+          quantity: newQty,
+          detail: newProduct.detail || ''
+        }
+        if (newProduct.customDate) {
+          insertData.created_at = newProduct.customDate
+        }
+        const { error: stockErr } = await supabase.from('stock_entries').insert(insertData)
+        if (stockErr) throw stockErr
+      }
     } else {
-      // Insert new stock entry
-      const insertData = {
-        category_id: category.id,
-        subcategory_id: subcategory?.id || null,
-        variant_id: variant?.id || null,
-        weight: newWeight,
-        quantity: newQty,
-        detail: newProduct.detail || ''
+      // 4. Retail: Check for an existing stock entry with the same characteristics and exact unit weight
+      const { data: existingEntries } = await supabase
+        .from('stock_entries')
+        .select('*')
+        .eq('category_id', category.id)
+        .eq('subcategory_id', subcategory?.id || null)
+        .eq('variant_id', variant?.id || null)
+        .eq('detail', newProduct.detail || '')
+        .eq('weight', newWeight)
+
+      if (existingEntries && existingEntries.length > 0) {
+        // Update existing stock entry quantity (unit weight stays the same)
+        const matchedEntry = existingEntries[0]
+        const updatedQty = parseInt(matchedEntry.quantity || 0) + newQty
+
+        const { error: updateErr } = await supabase
+          .from('stock_entries')
+          .update({ quantity: updatedQty })
+          .eq('id', matchedEntry.id)
+
+        if (updateErr) throw updateErr
+      } else {
+        // Insert new stock entry
+        const insertData = {
+          category_id: category.id,
+          subcategory_id: subcategory?.id || null,
+          variant_id: variant?.id || null,
+          weight: newWeight,
+          quantity: newQty,
+          detail: newProduct.detail || ''
+        }
+        if (newProduct.customDate) {
+          insertData.created_at = newProduct.customDate
+        }
+        const { error: stockErr } = await supabase.from('stock_entries').insert(insertData)
+        if (stockErr) throw stockErr
       }
-      if (newProduct.customDate) {
-        insertData.created_at = newProduct.customDate
-      }
-      const { error: stockErr } = await supabase.from('stock_entries').insert(insertData)
-      if (stockErr) throw stockErr
     }
 
     // 5. Create ledger entry of type ADD
@@ -369,7 +415,7 @@ export default function App() {
       category_name: newProduct.category,
       subcategory_name: newProduct.subcategory || null,
       variant_name: newProduct.variant || null,
-      weight: newWeight * newQty // Log the total weight added in ledger
+      weight: isWholesale ? newWeight : (newWeight * newQty) // Wholesale stores total batch weight added
     }
     if (newProduct.customDate) {
       ledgerData.created_at = newProduct.customDate
@@ -442,11 +488,32 @@ export default function App() {
         throw new Error(`பொருள் இருப்பில் இல்லை (Item not found in stock)`)
       }
 
+      const isWholesale = isWholesaleItem(item.category, item.subcategory, item.variant, item.detail)
       const isKodi = (stock.category === 'கொடி' || item.category === 'கொடி')
       let newQty = 0
       let newWeight = 0
 
-      if (isKodi) {
+      if (isWholesale) {
+        const curWt = parseFloat(stock.weight || 0)
+        const curQty = parseInt(stock.quantity || 0)
+        const sellWt = parseFloat(item.weight || 0)
+        const sellQty = parseInt(item.quantity || 0)
+
+        if (curWt < sellWt - 0.0001) {
+          throw new Error(`இருப்பில் போதுமான மொத்த எடை இல்லை! (இருப்பில் உள்ள மொத்த எடை: ${curWt.toFixed(3)}g)`)
+        }
+        if (curQty < sellQty) {
+          throw new Error(`இருப்பில் போதுமான மொத்த எண்ணிக்கை இல்லை! (இருப்பில் உள்ள மொத்த எண்ணிக்கை: ${curQty} pcs)`)
+        }
+
+        newWeight = Math.max(0, parseFloat((curWt - sellWt).toFixed(3)))
+        newQty = Math.max(0, curQty - sellQty)
+
+        if (newQty <= 0 || newWeight <= 0.0001) {
+          newQty = 0
+          newWeight = 0
+        }
+      } else if (isKodi) {
         if (parseFloat(stock.weight || 0) < (parseFloat(item.weight) || 0) - 0.0001) {
           throw new Error(`போதுமான எடை இல்லை (Insufficient weight in Kodi Roll)`)
         }

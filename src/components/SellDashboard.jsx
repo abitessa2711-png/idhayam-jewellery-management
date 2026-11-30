@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { MASTER_DATA } from '../data/masterData'
-import { ShoppingCart, User, CreditCard, Trash2, Eye, Printer, PlusCircle, Scale, Tag, IndianRupee } from 'lucide-react'
+import { ShoppingCart, User, CreditCard, Trash2, Eye, Printer, PlusCircle, Scale, Tag, IndianRupee, Layers } from 'lucide-react'
 import BillModal from './BillModal'
+import { isWholesaleProduct } from '../utils/productUtils'
 
 const CATEGORIES = Object.keys(MASTER_DATA)
 
@@ -236,6 +237,7 @@ const SellDashboard = ({ products = [], processSale }) => {
                     )
                     if (matches.length === 1) {
                       const s = matches[0]
+                      const isWs = isWholesaleProduct(s)
                       setSelectedStockId(s.id.toString())
                       setFormData({
                         ...formData,
@@ -243,7 +245,7 @@ const SellDashboard = ({ products = [], processSale }) => {
                         subcategory: s.subcategory,
                         variant: s.variant,
                         detail: s.detail,
-                        weight: s.weight.toString(),
+                        weight: isWs ? '' : s.weight.toString(),
                         quantity: "1"
                       })
                     }
@@ -259,23 +261,27 @@ const SellDashboard = ({ products = [], processSale }) => {
                 setSelectedStockId(id)
                 const s = products.find(p => p.id === parseInt(id))
                 if (s) {
+                  const isWs = isWholesaleProduct(s)
                   setFormData({
                     ...formData,
                     category: s.category,
                     subcategory: s.subcategory,
                     variant: s.variant,
                     detail: s.detail,
-                    weight: s.weight.toString(),
+                    weight: isWs ? '' : s.weight.toString(),
                     quantity: "1"
                   })
                 }
               }} disabled={matchingStocks.length === 0}>
                 <option value="">— {matchingStocks.length > 0 ? 'Select Stock Entry' : 'No Stock Available'} —</option>
-                {filteredStocks.slice(0, 100).map(s => (
-                  <option key={s.id} value={s.id}>
-                    ID: {s.id} | {getCategoryEmoji(s.category)} {s.category} {' > '} {s.subcategory} {' > '} {s.variant} | {s.detail || 'No Detail'} | {s.quantity} pcs | {s.weight}g
-                  </option>
-                ))}
+                {filteredStocks.slice(0, 100).map(s => {
+                  const isWs = isWholesaleProduct(s)
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {isWs ? '🏷️ [ஹோல்சேல்] ' : ''}ID: {s.id} | {getCategoryEmoji(s.category)} {s.category} {' > '} {s.subcategory} {' > '} {s.variant} | {s.detail || 'No Detail'} | {s.quantity} pcs | {s.weight}g {isWs ? '(மொத்தம்)' : ''}
+                    </option>
+                  )
+                })}
               </select>
             </div>
 
@@ -290,6 +296,7 @@ const SellDashboard = ({ products = [], processSale }) => {
                 }}>
                   {filteredStocks.slice(0, 50).map(s => {
                     const isSelected = selectedStockId === s.id.toString()
+                    const isWs = isWholesaleProduct(s)
                     return (
                       <button
                         key={s.id}
@@ -302,13 +309,13 @@ const SellDashboard = ({ products = [], processSale }) => {
                             subcategory: s.subcategory,
                             variant: s.variant,
                             detail: s.detail,
-                            weight: s.weight.toString(),
+                            weight: isWs ? '' : s.weight.toString(),
                             quantity: "1"
                           })
                         }}
                         style={{
                           background: isSelected ? 'var(--primary)' : '#fff',
-                          border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border)',
+                          border: isSelected ? '1px solid var(--primary)' : (isWs ? '1px solid #2E7D32' : '1px solid var(--border)'),
                           color: isSelected ? '#F0DFA8' : 'var(--text-main)',
                           padding: '4px 10px', borderRadius: '6px', fontSize: '12px',
                           cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px',
@@ -316,7 +323,7 @@ const SellDashboard = ({ products = [], processSale }) => {
                         }}
                       >
                         <span style={{ fontSize: '10px', opacity: 0.8 }}>#{s.id}</span>
-                        <span>{getCategoryEmoji(s.category)} {s.variant || s.subcategory || s.category}: {s.weight}g</span>
+                        <span>{isWs ? '🏷️ ' : ''}{getCategoryEmoji(s.category)} {s.variant || s.subcategory || s.category}: {s.weight}g ({s.quantity} pcs)</span>
                       </button>
                     )
                   })}
@@ -324,10 +331,52 @@ const SellDashboard = ({ products = [], processSale }) => {
               </div>
             )}
 
+            {availableStock && isWholesaleProduct(availableStock) && (
+              <div className="grid-span-2" style={{
+                background: 'rgba(46, 125, 50, 0.08)',
+                border: '1.5px solid #2E7D32',
+                borderRadius: '8px',
+                padding: '10px 14px',
+                color: '#1B5E20',
+                fontSize: '13px',
+                marginBottom: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px'
+              }}>
+                <Layers size={18} color="#2E7D32" />
+                <div>
+                  <strong>🏷️ மொத்த விற்பனை இருப்பு (Wholesale Pool):</strong>
+                  <div style={{ marginTop: '2px', fontSize: '12px' }}>
+                    மொத்த இருப்பு: <strong>{availableStock.quantity} pcs | {availableStock.weight.toFixed(3)}g</strong>. வாடிக்கையாளருக்கு விற்கப்படும் எண்ணிக்கை மற்றும் எடையை கீழே உள்ளிடவும்.
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Inputs: Weight & Qty */}
             <div className="form-group">
-              <label><Scale size={12} style={{ marginRight: '4px' }} />விற்கப்படும் எடை (Weight g)</label>
-              <input type="number" step="0.001" value={formData.weight} onChange={e => setFormData({ ...formData, weight: e.target.value })} placeholder="0.000" />
+              <label>
+                <Scale size={12} style={{ marginRight: '4px' }} />
+                {availableStock && isWholesaleProduct(availableStock) ? 'விற்கப்படும் எடை (Sold Weight g) *' : 'விற்கப்படும் எடை (Weight g)'}
+              </label>
+              <input 
+                type="number" step="0.001" 
+                value={formData.weight} 
+                onChange={e => {
+                  const val = e.target.value
+                  const updated = { ...formData, weight: val }
+                  if (silverRate && val && !formData.grossAmount) {
+                    const r = parseFloat(silverRate) || 0
+                    const w = parseFloat(val) || 0
+                    if (r > 0 && w > 0) {
+                      updated.grossAmount = (r * w).toFixed(2)
+                    }
+                  }
+                  setFormData(updated)
+                }} 
+                placeholder={availableStock && isWholesaleProduct(availableStock) ? "எகா: 18.500" : "0.000"} 
+              />
             </div>
             <div className="form-group">
               <label>விற்கப்படும் எண்ணிக்கை (Qty)</label>
