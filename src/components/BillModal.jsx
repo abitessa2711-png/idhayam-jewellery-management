@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Printer, X, Phone, MapPin } from 'lucide-react'
+import { Printer, X } from 'lucide-react'
 import billLogo from './bill_logo.png'
 
 const BillModal = ({ bill, onClose }) => {
@@ -10,12 +10,28 @@ const BillModal = ({ bill, onClose }) => {
   const [oldGoldAmount, setOldGoldAmount] = useState(bill.oldGoldAmount || '')
   const items = bill.items || []
 
-  const totalQty = items.reduce((s, i) => s + (i.quantity || 0), 0)
+  const totalQty = items.reduce((s, i) => s + (parseInt(i.quantity) || 1), 0)
   const totalWeight = items.reduce((s, i) => s + (parseFloat(i.weight) || 0), 0)
   const totalGross = items.reduce((s, i) => s + (parseFloat(i.grossAmount || i.subtotal || i.total) || 0), 0)
   const totalDiscount = items.reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
-  const netTotal = items.reduce((s, i) => s + (parseFloat(i.total) || 0), 0)
-  const finalBillAmount = Math.max(0, netTotal - (parseFloat(oldGoldAmount) || 0) - (parseFloat(oldSilverAmount) || 0))
+  
+  // Taxable Value (Base amount before GST)
+  const totalTaxable = Math.max(0, totalGross - totalDiscount)
+  
+  // GST 3% Breakdown: CGST 1.5% + SGST 1.5%
+  const totalCgst = Number((totalTaxable * 0.015).toFixed(2))
+  const totalSgst = Number((totalTaxable * 0.015).toFixed(2))
+  const totalGst = Number((totalCgst + totalSgst).toFixed(2))
+  
+  const subtotalWithGst = totalTaxable + totalGst
+  
+  const oldGoldVal = parseFloat(oldGoldAmount) || 0
+  const oldSilverVal = parseFloat(oldSilverAmount) || 0
+  const totalOldDeductions = oldGoldVal + oldSilverVal
+  
+  const rawFinalAmount = Math.max(0, subtotalWithGst - totalOldDeductions)
+  const finalBillAmount = Math.round(rawFinalAmount)
+  const roundOff = Number((finalBillAmount - rawFinalAmount).toFixed(2))
 
   const handlePrint = () => {
     window.print()
@@ -23,7 +39,7 @@ const BillModal = ({ bill, onClose }) => {
 
   // Convert numbers to words (Rupees in English)
   const numberToEnglishWords = (num) => {
-    if (num === 0) return 'Rupees Zero Only'
+    if (!num || num === 0) return 'Rupees Zero Only'
     const a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen ']
     const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
     const g = ['', 'Thousand', 'Million', 'Billion', 'Trillion']
@@ -44,12 +60,13 @@ const BillModal = ({ bill, onClose }) => {
 
     let i = 0
     let words = ''
-    while (num > 0) {
-      let rem = num % 1000
+    let temp = Math.floor(num)
+    while (temp > 0) {
+      let rem = temp % 1000
       if (rem > 0) {
         words = check(rem) + g[i] + ' ' + words
       }
-      num = Math.floor(num / 1000)
+      temp = Math.floor(temp / 1000)
       i++
     }
     return 'RUPEES ' + words.trim() + ' ONLY'
@@ -58,85 +75,86 @@ const BillModal = ({ bill, onClose }) => {
   return (
     <div className="modal-overlay">
       <style>{`
-        .grt-invoice-container {
-          background: #FFFFFF;
-          color: #0F1A17;
-          width: 840px;
+        .gst-invoice-container {
+          background: #FFFFFF !important;
+          color: #111827;
+          width: 860px;
           max-width: 95vw;
-          max-height: 92vh;
+          max-height: 94vh;
           overflow-y: auto;
-          border-radius: 12px;
-          box-shadow: 0 25px 65px rgba(0,0,0,0.35);
-          border: 1px solid #C8A96A;
-          font-family: 'Noto Sans Tamil', 'Inter', sans-serif;
+          border-radius: 8px;
+          box-shadow: 0 25px 65px rgba(0,0,0,0.3);
+          border: 1px solid #D1D5DB;
+          font-family: 'Noto Sans Tamil', 'Inter', -apple-system, sans-serif;
           position: relative;
         }
 
         .invoice-sheet {
-          padding: 30px;
+          padding: 24px 30px;
+          background: #FFFFFF !important;
           position: relative;
         }
 
-        .invoice-header-grid {
+        .invoice-top-banner {
           display: flex;
-          flex-direction: column;
+          justify-content: space-between;
           align-items: center;
-          border-bottom: 2px solid #0F3D34;
-          padding-bottom: 14px;
-          margin-bottom: 16px;
+          border-bottom: 2px solid #111827;
+          padding-bottom: 6px;
+          margin-bottom: 12px;
         }
 
-        .shop-info-side {
-          font-size: 11.5px;
-          line-height: 1.5;
-          color: #3D5C52;
-        }
-
-        .shop-brand-name {
-          font-size: 26px;
+        .invoice-main-heading {
+          font-size: 18px;
           font-weight: 800;
-          color: #0F3D34;
-          margin-bottom: 2px;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+          color: #111827;
         }
 
-        .shop-brand-sub {
-          font-size: 13.5px;
+        .invoice-copy-tag {
+          font-size: 11px;
+          color: #4B5563;
           font-weight: 600;
-          color: #C8A96A;
+        }
+
+        .shop-header-wrap {
+          text-align: center;
+          margin-bottom: 14px;
+        }
+
+        .shop-title-text {
+          font-size: 26px;
+          font-weight: 900;
+          color: #0F3D34;
+          letter-spacing: 0.5px;
+          line-height: 1.2;
           margin-bottom: 4px;
         }
 
-        .logo-side {
-          text-align: right;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-end;
-          justify-content: space-between;
+        .shop-sub-info {
+          font-size: 11px;
+          color: #374151;
+          line-height: 1.5;
         }
 
-        .invoice-title-badge {
-          font-size: 15px;
-          font-weight: 700;
-          color: #0F3D34;
-          border: 1.5px solid #0F3D34;
-          padding: 3px 12px;
-          border-radius: 4px;
-          letter-spacing: 1px;
-          margin-top: 4px;
+        .gstin-pill {
           display: inline-block;
-          text-transform: uppercase;
+          font-weight: 800;
+          color: #0F3D34;
+          font-size: 12px;
+          margin-top: 2px;
         }
 
-        .customer-invoice-meta {
+        .customer-meta-box {
           display: grid;
           grid-template-columns: 1.5fr 1fr;
-          gap: 20px;
-          font-size: 12.5px;
-          padding: 8px 12px;
-          background: #F7F6F1;
-          border: 1px solid rgba(15, 61, 52, 0.12);
-          border-radius: 8px;
-          margin-bottom: 16px;
+          border: 1px solid #9CA3AF;
+          border-radius: 6px;
+          padding: 10px 14px;
+          margin-bottom: 14px;
+          background: #FFFFFF !important;
+          font-size: 12px;
         }
 
         .meta-col-right {
@@ -144,104 +162,112 @@ const BillModal = ({ bill, onClose }) => {
           line-height: 1.6;
         }
 
-        .grt-invoice-container table,
-        .grt-invoice-container table th,
-        .grt-invoice-container table td {
-          border: none !important;
+        .gst-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 14px;
+          font-size: 11.5px;
+          background: #FFFFFF !important;
         }
 
-        .grt-invoice-container .grt-table th {
-          background: #EBF4ED !important;
-          color: #0F3D34 !important;
-          border-top: 1.5px solid #0F3D34 !important;
-          border-bottom: 1.5px solid #0F3D34 !important;
-          padding: 8px 10px;
+        .gst-table th {
+          background: #FFFFFF !important;
+          color: #111827 !important;
+          border-top: 1.5px solid #111827 !important;
+          border-bottom: 1.5px solid #111827 !important;
+          border-left: 1px solid #E5E7EB;
+          border-right: 1px solid #E5E7EB;
+          padding: 7px 6px;
           font-weight: 700;
-          text-transform: uppercase;
-          font-size: 11px;
+          font-size: 10.5px;
+          text-align: center;
         }
 
-        .grt-invoice-container .grt-table td {
-          padding: 10px;
-          border-bottom: 1px solid rgba(15, 61, 52, 0.12) !important;
+        .gst-table td {
+          padding: 7px 6px;
+          border: 1px solid #E5E7EB !important;
           vertical-align: middle;
+          background: #FFFFFF !important;
         }
 
-        .grt-summary-grid {
+        .gst-table tfoot td {
+          font-weight: 700;
+          background: #FFFFFF !important;
+          border-top: 1.5px solid #111827 !important;
+          border-bottom: 1.5px solid #111827 !important;
+          padding: 8px 6px;
+        }
+
+        .gst-summary-grid {
           display: grid;
-          grid-template-columns: 1.2fr 1fr;
-          gap: 24px;
-          font-size: 12px;
-          border-top: 1.5px solid #0F3D34;
-          padding-top: 12px;
-          margin-bottom: 24px;
+          grid-template-columns: 1.25fr 1fr;
+          gap: 20px;
+          font-size: 11.5px;
+          margin-bottom: 16px;
+          background: #FFFFFF !important;
         }
 
-        .totals-block {
-          background: #F7F6F1;
-          border-radius: 8px;
-          border: 1px solid rgba(15, 61, 52, 0.12);
-          padding: 12px 16px;
+        .totals-block-white {
+          background: #FFFFFF !important;
+          border: 1px solid #9CA3AF;
+          border-radius: 6px;
+          padding: 10px 14px;
         }
 
-        .totals-row {
+        .totals-row-gst {
           display: flex;
           justify-content: space-between;
-          padding: 5px 0;
+          padding: 3.5px 0;
           font-weight: 500;
+          color: #1F2937;
         }
 
-        .totals-row.grand-total {
-          border-top: 1.5px double #0F3D34;
-          margin-top: 6px;
-          padding-top: 8px;
-          font-size: 15px;
+        .totals-row-gst.highlight-gst {
+          color: #0F3D34;
+          font-weight: 600;
+        }
+
+        .totals-row-gst.grand-total-gst {
+          border-top: 1.5px double #111827;
+          margin-top: 5px;
+          padding-top: 6px;
+          font-size: 14.5px;
           font-weight: 800;
           color: #0F3D34;
         }
 
-        .signature-section {
+        .signature-section-white {
           display: flex;
           justify-content: space-between;
-          margin-top: 36px;
-          padding: 0 20px;
-          font-size: 12px;
+          align-items: flex-end;
+          margin-top: 30px;
+          padding: 0 10px;
+          font-size: 11.5px;
           font-weight: 600;
-          color: #3D5C52;
+          color: #374151;
         }
 
-        .signature-line {
-          border-top: 1px solid #0F3D34;
-          width: 140px;
+        .signature-line-white {
+          border-top: 1px solid #111827;
+          width: 160px;
           text-align: center;
-          padding-top: 6px;
-          margin-top: 32px;
-        }
-
-        .thank-you-brand {
-          text-align: center;
-          font-family: 'Cormorant Garamond', Georgia, serif;
-          font-size: 28px;
-          font-weight: 700;
-          color: #C8A96A;
-          margin: 16px 0;
-          opacity: 0.95;
+          padding-top: 5px;
         }
 
         @media print {
           @page {
             size: A4 portrait;
-            margin: 15mm 15mm 15mm 15mm !important;
+            margin: 10mm 12mm 10mm 12mm !important;
           }
           body {
             margin: 0 !important;
             padding: 0 !important;
-            background: #ffffff !important;
+            background: #FFFFFF !important;
           }
           body * {
             visibility: hidden;
           }
-          .modal-overlay, .grt-invoice-container, .grt-invoice-container * {
+          .modal-overlay, .gst-invoice-container, .gst-invoice-container * {
             visibility: visible;
           }
           .modal-overlay {
@@ -252,16 +278,18 @@ const BillModal = ({ bill, onClose }) => {
             padding: 0 !important;
             display: block !important;
           }
-          .grt-invoice-container {
+          .gst-invoice-container {
             box-shadow: none !important;
             border: none !important;
             width: 100% !important;
             max-width: 100% !important;
             max-height: none !important;
             overflow: visible !important;
+            background: #FFFFFF !important;
           }
           .invoice-sheet {
             padding: 0 !important;
+            background: #FFFFFF !important;
           }
           .no-print {
             display: none !important;
@@ -269,18 +297,17 @@ const BillModal = ({ bill, onClose }) => {
         }
       `}</style>
 
-      <div className="grt-invoice-container animate-fade-in" onClick={e => e.stopPropagation()}>
+      <div className="gst-invoice-container animate-fade-in" onClick={e => e.stopPropagation()}>
 
-        {/* Top Control Bar (Hidden when printing) */}
         {/* Top Control Bar (Hidden when printing) */}
         <div className="no-print" style={{
           background: '#0F3D34', borderBottom: '1px solid rgba(255,255,255,0.1)',
           padding: '12px 24px'
         }}>
-          {/* Row 1: Title & Buttons */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '15px' }}>
+          {/* Row 1: Title & Action Buttons */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '15px' }}>
             <span style={{ color: '#F0DFA8', fontWeight: 600, fontSize: '14px' }}>
-              🧾 பில் அச்சு வடிவம் (Invoice Print Preview)
+              🧾 ஜிஎஸ்டி பில் அச்சு வடிவம் (GST Invoice 1.5% + 1.5%)
             </span>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
@@ -306,232 +333,271 @@ const BillModal = ({ bill, onClose }) => {
             </div>
           </div>
 
-          {/* Row 2: Today Rate Inputs */}
+          {/* Row 2: Rate Controls */}
           <div style={{
-            display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap',
-            background: 'rgba(0,0,0,0.15)', padding: '10px 16px', borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.05)'
+            display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap',
+            background: 'rgba(0,0,0,0.2)', padding: '8px 14px', borderRadius: '8px'
           }}>
-            <div style={{ fontSize: '12px', color: '#C8A96A', fontWeight: 700 }}>இன்றைய விலை மாற்றங்கள் (Today's Rates):</div>
+            <div style={{ fontSize: '11px', color: '#C8A96A', fontWeight: 700 }}>இன்றைய விலை / பழைய நகை கழிவு:</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <label style={{ color: '#aaa', fontSize: '12px' }}>தங்கம் (Gold 1g):</label>
+              <label style={{ color: '#ddd', fontSize: '11px' }}>தங்கம் (1g):</label>
               <input
                 type="text"
-                placeholder="எ.கா. 7250"
+                placeholder="7250"
                 value={goldRate}
                 onChange={e => setGoldRate(e.target.value)}
-                style={{ width: '85px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '12px', fontWeight: '600' }}
+                style={{ width: '75px', padding: '3px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <label style={{ color: '#aaa', fontSize: '12px' }}>வெள்ளி (Silver 1g):</label>
+              <label style={{ color: '#ddd', fontSize: '11px' }}>வெள்ளி (1g):</label>
               <input
                 type="text"
-                placeholder="எ.கா. 105"
+                placeholder="105"
                 value={silverRate}
                 onChange={e => setSilverRate(e.target.value)}
-                style={{ width: '75px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '12px', fontWeight: '600' }}
+                style={{ width: '70px', padding: '3px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <label style={{ color: '#aaa', fontSize: '12px' }}>பழைய தங்கம் (Old Gold ₹):</label>
+              <label style={{ color: '#ddd', fontSize: '11px' }}>பழைய தங்கம் (₹):</label>
               <input
                 type="text"
-                placeholder="எ.கா. 2000"
+                placeholder="0"
                 value={oldGoldAmount}
                 onChange={e => setOldGoldAmount(e.target.value)}
-                style={{ width: '85px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '12px', fontWeight: '600' }}
+                style={{ width: '75px', padding: '3px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <label style={{ color: '#aaa', fontSize: '12px' }}>பழைய வெள்ளி (Old Silver ₹):</label>
+              <label style={{ color: '#ddd', fontSize: '11px' }}>பழைய வெள்ளி (₹):</label>
               <input
                 type="text"
-                placeholder="எ.கா. 1500"
+                placeholder="0"
                 value={oldSilverAmount}
                 onChange={e => setOldSilverAmount(e.target.value)}
-                style={{ width: '85px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '12px', fontWeight: '600' }}
+                style={{ width: '75px', padding: '3px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
           </div>
         </div>
 
-        {/* Printable Invoice Sheet */}
+        {/* Printable Invoice Sheet (Clean Pure White Background) */}
         <div className="invoice-sheet">
 
-          {/* Header Section */}
-          <div className="invoice-header-grid" style={{ width: '100%' }}>
-            <div style={{ fontSize: '30px', fontWeight: 800, color: '#0F3D34', fontFamily: "'Noto Sans Tamil', sans-serif", textAlign: 'center', marginBottom: '10px', letterSpacing: '0.3px', lineHeight: '1.2' }}>
-              இதயம் ஜூவல்லரி &amp; நகை தொழிலகம்
-            </div>
-            
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '24px', width: '100%', marginBottom: '10px' }}>
-              <div style={{ flexShrink: 0 }}>
-                <img src={billLogo} alt="இதயம் ஜூவல்லரி" style={{ height: '85px', objectFit: 'contain' }} />
-              </div>
-              <div style={{ fontSize: '11px', color: '#3D5C52', lineHeight: '1.5', textAlign: 'left', maxWidth: '520px' }}>
-                <span style={{ fontWeight: 600, color: '#6A9A80' }}>GSTIN : 33AUIPL7759H1Z8</span><br />
-                <span style={{ fontWeight: 600 }}>📍 940/E, SKS வில்லா, ரத்தினவிலாஸ் பஸ்ஸ்டாப், Ujjivan Bank அருகில், சிவகாசி.</span><br />
-                <span style={{ fontWeight: 600 }}>📍 கிளை: 7, கீழரத வீதி, முருகன் கோயில் அருகில், சிவகாசி.</span><br />
-                <span style={{ fontWeight: 600 }}>📞 கடை : 95979 76729 | 81480 03454</span>
+          {/* Top Banner */}
+          <div className="invoice-top-banner">
+            <span className="invoice-main-heading">GST INVOICE / வரி ரசீது</span>
+            <span className="invoice-copy-tag">Original Copy / அசல் பிரதி</span>
+          </div>
+
+          {/* Shop Header Section */}
+          <div className="shop-header-wrap">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', marginBottom: '4px' }}>
+              <img src={billLogo} alt="Logo" style={{ height: '65px', objectFit: 'contain' }} />
+              <div>
+                <div className="shop-title-text">இதயம் ஜூவல்லரி &amp; நகை தொழிலகம்</div>
+                <div className="shop-sub-info">
+                  📍 940/E, SKS வில்லா, ரத்தினவிலாஸ் பஸ்ஸ்டாப், சிவகாசி. | கிளை: 7, கீழரத வீதி, சிவகாசி.<br />
+                  📞 95979 76729 | 81480 03454
+                </div>
+                <div className="gstin-pill">GSTIN: 33AUIPL7759H1Z8</div>
               </div>
             </div>
 
-            {/* Today Rate Display Box inside printable sheet */}
-            {(goldRate || silverRate || oldGoldAmount || oldSilverAmount) && (
+            {/* Today Rate Display Box (inside printable bill) */}
+            {(goldRate || silverRate) && (
               <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                gap: '24px',
+                display: 'inline-flex',
+                gap: '20px',
                 marginTop: '4px',
-                marginBottom: '4px',
-                padding: '5px 16px',
-                border: '1px solid rgba(15, 61, 52, 0.25)',
-                borderRadius: '6px',
-                background: '#FFFDF9',
-                fontSize: '11.5px',
+                padding: '3px 12px',
+                border: '1px solid #D1D5DB',
+                borderRadius: '4px',
+                fontSize: '11px',
                 fontWeight: '700',
-                color: '#0F3D34'
+                color: '#111827'
               }}>
                 {goldRate && <span>Today Gold Rate (1g): ₹{Number(goldRate).toLocaleString('en-IN')}</span>}
                 {silverRate && <span>Today Silver Rate (1g): ₹{Number(silverRate).toLocaleString('en-IN')}</span>}
-                {oldGoldAmount && <span>Old Gold Value: ₹{Number(oldGoldAmount).toLocaleString('en-IN')}</span>}
-                {oldSilverAmount && <span>Old Silver Value: ₹{Number(oldSilverAmount).toLocaleString('en-IN')}</span>}
               </div>
             )}
-
-            <div style={{ textAlign: 'center', width: '100%' }}>
-              <div className="invoice-title-badge" style={{ marginTop: '4px' }}>CASH BILL / TAX INVOICE</div>
-            </div>
           </div>
 
-          {/* Customer & Invoice Meta Details */}
-          <div className="customer-invoice-meta">
+          {/* Customer & Invoice Meta Details (Clean White Box) */}
+          <div className="customer-meta-box">
             <div>
-              <span style={{ color: '#6A9A80', fontSize: '11px' }}>வாடிக்கையாளர் விவரம் / Customer Info:</span>
-              <div style={{ fontSize: '15px', fontWeight: 700, color: '#0F3D34', marginTop: '2px' }}>
+              <span style={{ color: '#6B7280', fontSize: '10.5px', fontWeight: 600 }}>வாடிக்கையாளர் விவரம் / Billed To:</span>
+              <div style={{ fontSize: '14.5px', fontWeight: 700, color: '#111827', marginTop: '2px' }}>
                 {bill.customerName || 'Walk-in Customer'}
               </div>
-              {bill.mobile && <div style={{ color: '#3D5C52', marginTop: '2px' }}>Ph: {bill.mobile}</div>}
+              {bill.mobile && <div style={{ color: '#4B5563', marginTop: '2px' }}>Ph: {bill.mobile}</div>}
             </div>
             <div className="meta-col-right">
-              <div><b>பில் எண் / Bill No:</b> IDH-{bill.id ? bill.id.toString().slice(-6) : Date.now().toString().slice(-6)}</div>
+              <div><b>பில் எண் / Invoice No:</b> IDH-{bill.id ? bill.id.toString().slice(-6) : Date.now().toString().slice(-6)}</div>
               <div><b>தேதி / Date:</b> {bill.date ? new Date(bill.date).toLocaleString('en-IN') : new Date().toLocaleString('en-IN')}</div>
+              <div><b>கட்டண முறை / Payment:</b> Cash / நேரடி</div>
             </div>
           </div>
 
-          {/* Items Table */}
-          <table className="grt-table">
+          {/* Items Table with 1.5% CGST + 1.5% SGST Breakdown */}
+          <table className="gst-table">
             <thead>
               <tr>
-                <th style={{ textAlign: 'left', width: '38%' }}>விவரம் (Description)</th>
-                <th style={{ textAlign: 'center', width: '10%' }}>எண்ணிக்கை (Qty)</th>
-                <th style={{ textAlign: 'right', width: '13%' }}>எடை (Gross Wt)</th>
-                <th style={{ textAlign: 'right', width: '13%' }}>மதிப்பு (Gross Rs)</th>
-                <th style={{ textAlign: 'right', width: '12%' }}>தள்ளுபடி (Disc)</th>
-                <th style={{ textAlign: 'right', width: '14%' }}>நிகர மதிப்பு (Net Value)</th>
+                <th style={{ width: '4%' }}>#</th>
+                <th style={{ textAlign: 'left', width: '28%' }}>பொருள் விவரம் (Description)</th>
+                <th style={{ width: '8%' }}>Qty</th>
+                <th style={{ textAlign: 'right', width: '11%' }}>எடை (Weight g)</th>
+                <th style={{ textAlign: 'right', width: '10%' }}>விலை (Rate ₹)</th>
+                <th style={{ textAlign: 'right', width: '13%' }}>வரிக்குட்பட்ட மதிப்பு (Taxable)</th>
+                <th style={{ textAlign: 'right', width: '10%' }}>CGST (1.5%)</th>
+                <th style={{ textAlign: 'right', width: '10%' }}>SGST (1.5%)</th>
+                <th style={{ textAlign: 'right', width: '14%' }}>மொத்தம் (Total ₹)</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item, idx) => {
                 const gross = item.grossAmount || item.subtotal || item.total || 0
                 const disc = item.discountAmount || 0
-                const net = item.total || (gross - disc)
+                const taxable = Math.max(0, gross - disc)
+                const cgst = Number((taxable * 0.015).toFixed(2))
+                const sgst = Number((taxable * 0.015).toFixed(2))
+                const rowTotal = Number((taxable + cgst + sgst).toFixed(2))
+                const ratePerGram = (item.weight && item.weight > 0) ? (gross / item.weight) : (item.pricePerGram || 0)
+
                 return (
                   <tr key={idx}>
+                    <td style={{ textAlign: 'center', color: '#6B7280' }}>{idx + 1}</td>
                     <td>
-                      <strong style={{ color: '#0F3D34' }}>
+                      <strong style={{ color: '#111827' }}>
                         {item.variant || item.subcategory || item.category}
                       </strong>
-                      <div style={{ fontSize: '10.5px', color: '#6A9A80' }}>
+                      <div style={{ fontSize: '10px', color: '#6B7280' }}>
                         {item.category} {item.detail ? `· ${item.detail}` : ''}
                       </div>
                     </td>
-                    <td style={{ textAlign: 'center', fontWeight: 600 }}>{item.quantity || 1} pcs</td>
-                    <td style={{ textAlign: 'right', fontWeight: 600, color: '#A6834A' }}>{(item.weight || 0).toFixed(3)} g</td>
-                    <td style={{ textAlign: 'right' }}>₹{Number(gross).toLocaleString('en-IN')}</td>
-                    <td style={{ textAlign: 'right', color: '#C0392B' }}>
-                      {disc > 0 ? `₹${Number(disc).toLocaleString('en-IN')}` : '—'}
+                    <td style={{ textAlign: 'center', fontWeight: 600 }}>{item.quantity || 1}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{(item.weight || 0).toFixed(3)}g</td>
+                    <td style={{ textAlign: 'right', color: '#374151' }}>
+                      {ratePerGram > 0 ? `₹${Number(ratePerGram.toFixed(1)).toLocaleString('en-IN')}` : '—'}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#1A7A4A' }}>
-                      ₹{Number(net).toLocaleString('en-IN')}
+                    <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                      ₹{taxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td style={{ textAlign: 'right', color: '#0F3D34' }}>
+                      ₹{cgst.toFixed(2)}
+                    </td>
+                    <td style={{ textAlign: 'right', color: '#0F3D34' }}>
+                      ₹{sgst.toFixed(2)}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#111827' }}>
+                      ₹{rowTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                   </tr>
                 )
               })}
             </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan="2" style={{ textAlign: 'right' }}>மொத்தம் (Total):</td>
+                <td style={{ textAlign: 'center' }}>{totalQty} pcs</td>
+                <td style={{ textAlign: 'right' }}>{totalWeight.toFixed(3)}g</td>
+                <td></td>
+                <td style={{ textAlign: 'right' }}>₹{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                <td style={{ textAlign: 'right', color: '#0F3D34' }}>₹{totalCgst.toFixed(2)}</td>
+                <td style={{ textAlign: 'right', color: '#0F3D34' }}>₹{totalSgst.toFixed(2)}</td>
+                <td style={{ textAlign: 'right' }}>₹{subtotalWithGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+              </tr>
+            </tfoot>
           </table>
 
-          {/* Summary & Signatures Section */}
-          <div className="grt-summary-grid">
+          {/* Summary & Totals Section */}
+          <div className="gst-summary-grid">
+            {/* Left: Declaration, Terms & Amount in Words */}
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: '11px', color: '#6A9A80', lineHeight: '1.6' }}>
-                <b>குறிப்பு / Terms:</b><br />
-                <b>• 916 தங்கம் மற்றும் வெள்ளி நகைகள் ஆர்டரின் பேரில் சிறந்த முறையில் செய்து தரப்படும்.</b><br />
-                <b>• வெள்ளி கொலுசுகளுக்கு செய்கூலி, சேதாரம் இல்லை.</b>
+              <div style={{ border: '1px solid #D1D5DB', borderRadius: '6px', padding: '10px 12px' }}>
+                <div style={{ fontWeight: 700, marginBottom: '4px', color: '#111827', fontSize: '11px' }}>
+                  விதிமுறைகள் / Terms &amp; Conditions:
+                </div>
+                <div style={{ fontSize: '10px', color: '#4B5563', lineHeight: '1.6' }}>
+                  • 916 தங்கம் மற்றும் வெள்ளி நகைகள் ஆர்டரின் பேரில் சிறந்த முறையில் செய்து தரப்படும்.<br />
+                  • வெள்ளி கொலுசுகளுக்கு செய்கூலி, சேதாரம் இல்லை.<br />
+                  • வாங்கிய நகைகளை 7 நாட்களுக்குள் ரசீதுடன் கொண்டு வந்து மாற்றிக்கொள்ளலாம்.
+                </div>
               </div>
-              <div style={{ marginTop: '12px' }}>
-                <span style={{ fontSize: '10px', color: '#6A9A80', display: 'block', fontWeight: 600 }}>ரூபாய் வார்த்தைகளில் / Amount in words:</span>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0F3D34' }}>{numberToEnglishWords(finalBillAmount)}</span>
+
+              <div style={{ marginTop: '10px', padding: '6px 10px', border: '1px solid #D1D5DB', borderRadius: '6px' }}>
+                <span style={{ fontSize: '9.5px', color: '#6B7280', display: 'block', fontWeight: 600 }}>
+                  தொகை வார்த்தைகளில் / Amount in Words:
+                </span>
+                <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0F3D34' }}>
+                  {numberToEnglishWords(finalBillAmount)}
+                </span>
               </div>
             </div>
 
-            <div className="totals-block">
-              <div className="totals-row">
-                <span style={{ color: '#6A9A80' }}>மொத்த மதிப்பு (Sub Total):</span>
-                <span>₹{totalGross.toLocaleString('en-IN')}</span>
+            {/* Right: Totals Breakdown Box (Clean White) */}
+            <div className="totals-block-white">
+              <div className="totals-row-gst">
+                <span style={{ color: '#4B5563' }}>வரிக்குட்பட்ட மதிப்பு (Taxable Value):</span>
+                <span>₹{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
               </div>
+
+              <div className="totals-row-gst highlight-gst">
+                <span>CGST @ 1.5%:</span>
+                <span>+₹{totalCgst.toFixed(2)}</span>
+              </div>
+
+              <div className="totals-row-gst highlight-gst">
+                <span>SGST @ 1.5%:</span>
+                <span>+₹{totalSgst.toFixed(2)}</span>
+              </div>
+
               {totalDiscount > 0 && (
-                <div className="totals-row" style={{ color: '#C0392B' }}>
-                  <span>மொத்த தள்ளுபடி (Less Discount):</span>
+                <div className="totals-row-gst" style={{ color: '#DC2626' }}>
+                  <span>தள்ளுபடி (Discount):</span>
                   <span>-₹{totalDiscount.toLocaleString('en-IN')}</span>
                 </div>
               )}
-              {(parseFloat(oldGoldAmount) || 0) > 0 && (
-                <div className="totals-row" style={{ color: '#C0392B', fontWeight: 600 }}>
-                  <span>பழைய தங்கம் கழிப்பு (Less Old Gold):</span>
-                  <span>-₹{parseFloat(oldGoldAmount).toLocaleString('en-IN')}</span>
+
+              {oldGoldVal > 0 && (
+                <div className="totals-row-gst" style={{ color: '#DC2626' }}>
+                  <span>பழைய தங்கம் கழிப்பு (Old Gold):</span>
+                  <span>-₹{oldGoldVal.toLocaleString('en-IN')}</span>
                 </div>
               )}
-              {(parseFloat(oldSilverAmount) || 0) > 0 && (
-                <div className="totals-row" style={{ color: '#C0392B', fontWeight: 600 }}>
-                  <span>பழைய வெள்ளி கழிப்பு (Less Old Silver):</span>
-                  <span>-₹{parseFloat(oldSilverAmount).toLocaleString('en-IN')}</span>
+
+              {oldSilverVal > 0 && (
+                <div className="totals-row-gst" style={{ color: '#DC2626' }}>
+                  <span>பழைய வெள்ளி கழிப்பு (Old Silver):</span>
+                  <span>-₹{oldSilverVal.toLocaleString('en-IN')}</span>
                 </div>
               )}
-              <div className="totals-row grand-total">
+
+              {roundOff !== 0 && (
+                <div className="totals-row-gst" style={{ color: '#6B7280', fontSize: '11px' }}>
+                  <span>ரவுண்ட் ஆஃப் (Round Off):</span>
+                  <span>{roundOff >= 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}</span>
+                </div>
+              )}
+
+              <div className="totals-row-gst grand-total-gst">
                 <span>மொத்த பில் தொகை (Grand Total):</span>
                 <span>₹{finalBillAmount.toLocaleString('en-IN')}</span>
               </div>
             </div>
           </div>
 
-          {/* Thank You Brand Signature */}
-          <div className="thank-you-brand">
-            Thank You
-          </div>
-
-          {/* Bottom Signature Section */}
-          <div className="signature-section">
-            <div className="signature-line">Customer Signature</div>
-            <div className="signature-line">Cashier</div>
-            <div className="signature-line">Salesman</div>
-          </div>
-
-          {/* Bordered English Discrepancy Notice */}
-          <div style={{
-            marginTop: '28px',
-            padding: '8px 12px',
-            border: '1.5px solid rgba(15, 61, 52, 0.25)',
-            borderRadius: '6px',
-            textAlign: 'center',
-            fontSize: '11px',
-            fontWeight: '700',
-            color: '#4A6B5D',
-            letterSpacing: '0.3px',
-            fontFamily: "'Inter', sans-serif"
-          }}>
-            Terms &amp; Conditions: Gold and Silver goods purchased can be exchanged without any difference within 7 days from the date of purchase.
+          {/* Bottom Signatures (No QR Code) */}
+          <div className="signature-section-white">
+            <div className="signature-line-white">
+              Customer Signature<br />
+              <span style={{ fontSize: '10px', color: '#6B7280' }}>வாடிக்கையாளர் கையொப்பம்</span>
+            </div>
+            <div className="signature-line-white">
+              For இதயம் ஜூவல்லரி<br />
+              <span style={{ fontSize: '10px', color: '#6B7280' }}>Authorised Signatory</span>
+            </div>
           </div>
 
         </div>
