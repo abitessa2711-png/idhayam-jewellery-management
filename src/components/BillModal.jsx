@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Printer, X } from 'lucide-react'
 import billLogo from './bill_logo.png'
+import bisHallmark from './bis_hallmark.png'
 
 const BillModal = ({ bill, onClose }) => {
   if (!bill) return null
@@ -456,18 +457,10 @@ const BillModal = ({ bill, onClose }) => {
               <div className="brand-gstin-line">GSTIN: 33AUIPL7759H1Z8</div>
             </div>
 
-            {/* BIS Hallmark Logo & Copy Label */}
-            <div style={{ width: '85px', textAlign: 'right' }}>
+            {/* BIS Hallmark Official Logo & Copy Label */}
+            <div style={{ width: '90px', textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
               <div className="invoice-copy-label">Original Copy</div>
-              <div style={{ marginTop: '4px' }}>
-                {/* SVG BIS Hallmark Symbol */}
-                <svg width="46" height="34" viewBox="0 0 100 80" style={{ display: 'inline-block' }}>
-                  <polygon points="50,5 95,75 5,75" fill="none" stroke="#003366" strokeWidth="6" />
-                  <circle cx="50" cy="50" r="16" fill="none" stroke="#003366" strokeWidth="6" />
-                  <polygon points="50,18 78,66 22,66" fill="#003366" />
-                </svg>
-                <div style={{ fontSize: '8px', fontWeight: 800, color: '#003366', letterSpacing: '0.5px' }}>BIS 100%</div>
-              </div>
+              <img src={bisHallmark} alt="BIS Hallmark" style={{ height: '48px', objectFit: 'contain', marginTop: '4px' }} />
             </div>
           </div>
 
@@ -494,7 +487,7 @@ const BillModal = ({ bill, onClose }) => {
               <div className="meta-box-header">
                 Invoice Details:
               </div>
-              <div className="meta-box-body" style={{ padding: '6px 10px' }}>
+              <div className="meta-box-body" style={{ padding: '8px 10px' }}>
                 <table className="meta-table-right">
                   <tbody>
                     <tr>
@@ -506,11 +499,6 @@ const BillModal = ({ bill, onClose }) => {
                       <td style={{ color: '#4B5563' }}>Date</td>
                       <td>:</td>
                       <td style={{ fontWeight: 600 }}>{bill.date ? new Date(bill.date).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ color: '#4B5563' }}>Payment Mode</td>
-                      <td>:</td>
-                      <td style={{ fontWeight: 600 }}>Cash / நேரடி</td>
                     </tr>
                   </tbody>
                 </table>
@@ -674,12 +662,11 @@ const BillModal = ({ bill, onClose }) => {
           {/* Bottom Signatures (Customer Signature & Authorised Signatory) */}
           <div className="signatures-bottom-row">
             <div className="sig-block">
+              <div style={{ height: '35px' }}></div>
               <div className="sig-line">Customer Signature</div>
             </div>
             <div className="sig-block">
-              <div style={{ fontFamily: "'Brush Script MT', cursive, sans-serif", fontSize: '18px', color: '#111827', marginBottom: '-25px' }}>
-                Rajendra
-              </div>
+              <div style={{ height: '35px' }}></div>
               <div className="sig-line">
                 For இதயம் ஜூவல்லரி<br />
                 <span style={{ fontSize: '9.5px', color: '#6B7280' }}>Authorised Signatory</span>
