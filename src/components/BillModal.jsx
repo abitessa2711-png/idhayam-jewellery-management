@@ -3,15 +3,16 @@ import { Printer, X, Share2, Download, CheckCircle2 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import billLogo from './bill_logo.png'
 import bisHallmark from './bis_hallmark.png'
-import { saveBillMeta } from '../utils/billUtils'
+import { saveBillMeta, getTodayRates, saveTodayRates } from '../utils/billUtils'
 
 const BillModal = ({ bill, onClose }) => {
   const invoiceRef = useRef(null)
   const items = bill?.items || []
   const totalItemDiscounts = items.reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
+  const initialTodayRates = getTodayRates()
 
-  const [goldRate, setGoldRate] = useState(bill?.goldRate || '')
-  const [silverRate, setSilverRate] = useState(bill?.silverRate || '')
+  const [goldRate, setGoldRate] = useState(bill?.goldRate || initialTodayRates.goldRate || '')
+  const [silverRate, setSilverRate] = useState(bill?.silverRate || initialTodayRates.silverRate || '')
   const [oldSilverAmount, setOldSilverAmount] = useState(bill?.oldSilverAmount || '')
   const [oldGoldAmount, setOldGoldAmount] = useState(bill?.oldGoldAmount || '')
   const [discountAmount, setDiscountAmount] = useState(
@@ -25,8 +26,9 @@ const BillModal = ({ bill, onClose }) => {
   useEffect(() => {
     if (!bill) return
     const itemDiscs = (bill.items || []).reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
-    setGoldRate(bill.goldRate || '')
-    setSilverRate(bill.silverRate || '')
+    const todayRates = getTodayRates()
+    setGoldRate(bill.goldRate || todayRates.goldRate || '')
+    setSilverRate(bill.silverRate || todayRates.silverRate || '')
     setOldGoldAmount(bill.oldGoldAmount || '')
     setOldSilverAmount(bill.oldSilverAmount || '')
     setDiscountAmount(
@@ -260,12 +262,13 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .invoice-outer-box {
-          border: 2px solid #000000;
+          border: 2.5px solid #000000;
           margin: 20px;
           padding: 18px 20px;
           background: #FFFFFF !important;
           box-sizing: border-box;
           color: #000000;
+          -webkit-font-smoothing: antialiased;
         }
 
         /* Top Header */
@@ -275,7 +278,7 @@ const BillModal = ({ bill, onClose }) => {
           align-items: center;
           margin-bottom: 10px;
           padding-bottom: 10px;
-          border-bottom: 1.5px solid #000000;
+          border-bottom: 2px solid #000000;
         }
 
         .invoice-title-center {
@@ -285,8 +288,8 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .invoice-main-title {
-          font-size: 14px;
-          font-weight: 800;
+          font-size: 15px;
+          font-weight: 900;
           letter-spacing: 2.5px;
           text-transform: uppercase;
           color: #000000;
@@ -294,9 +297,9 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .invoice-copy-label {
-          font-size: 10.5px;
+          font-size: 11px;
           color: #000000;
-          font-weight: 700;
+          font-weight: 800;
           text-align: right;
           width: 90px;
         }
@@ -304,7 +307,7 @@ const BillModal = ({ bill, onClose }) => {
         .brand-name-header {
           font-size: 21px;
           font-weight: 900;
-          color: #8B1A1A;
+          color: #6B0F0F;
           letter-spacing: 0.3px;
           margin-top: 2px;
           margin-bottom: 4px;
@@ -312,15 +315,15 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .brand-sub-details {
-          font-size: 11px;
-          font-weight: 600;
+          font-size: 11.5px;
+          font-weight: 700;
           color: #000000;
           line-height: 1.45;
         }
 
         .brand-gstin-line {
-          font-size: 12px;
-          font-weight: 800;
+          font-size: 12.5px;
+          font-weight: 900;
           color: #000000;
           margin-top: 3px;
           letter-spacing: 0.5px;
@@ -331,13 +334,13 @@ const BillModal = ({ bill, onClose }) => {
           justify-content: center;
           align-items: center;
           gap: 24px;
-          padding: 5px 12px;
+          padding: 6px 12px;
           margin: 0 0 10px 0;
-          border: 1.2px solid #000000;
+          border: 1.5px solid #000000;
           border-radius: 4px;
-          background: #F9FAFB;
-          font-size: 11.5px;
-          font-weight: 800;
+          background: #FFFFFF;
+          font-size: 12px;
+          font-weight: 900;
           color: #000000;
         }
 
@@ -351,32 +354,32 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .meta-box-card {
-          border: 1.2px solid #000000;
+          border: 1.5px solid #000000;
           border-radius: 4px;
           overflow: hidden;
           background: #FFFFFF !important;
         }
 
         .meta-box-header {
-          background: #F3F4F6;
-          border-bottom: 1.2px solid #000000;
+          background: #E5E7EB;
+          border-bottom: 1.5px solid #000000;
           padding: 5px 10px;
-          font-size: 11px;
-          font-weight: 800;
+          font-size: 11.5px;
+          font-weight: 900;
           color: #000000;
         }
 
         .meta-box-body {
           padding: 8px 10px;
-          font-size: 11.5px;
-          font-weight: 600;
+          font-size: 12px;
+          font-weight: 700;
           line-height: 1.5;
           color: #000000;
         }
 
         .meta-table-right {
           width: 100%;
-          font-size: 11.5px;
+          font-size: 12px;
           border-collapse: collapse;
           color: #000000;
         }
@@ -386,6 +389,7 @@ const BillModal = ({ bill, onClose }) => {
           vertical-align: top;
           border: none !important;
           color: #000000;
+          font-weight: 800;
         }
 
         /* Invoice Table */
@@ -394,33 +398,33 @@ const BillModal = ({ bill, onClose }) => {
           border-collapse: collapse;
           margin-top: 6px;
           margin-bottom: 12px;
-          font-size: 11px;
-          border: 1.2px solid #000000;
+          font-size: 11.5px;
+          border: 1.5px solid #000000;
         }
 
         .invoice-items-table th {
-          background: #F3F4F6 !important;
+          background: #E5E7EB !important;
           color: #000000 !important;
-          border: 1.2px solid #000000 !important;
+          border: 1.5px solid #000000 !important;
           padding: 7px 5px;
-          font-weight: 800;
-          font-size: 10.5px;
+          font-weight: 900;
+          font-size: 11px;
           text-align: center;
         }
 
         .invoice-items-table td {
-          border: 1px solid #374151 !important;
+          border: 1.2px solid #000000 !important;
           padding: 7px 5px;
           vertical-align: middle;
           background: #FFFFFF !important;
           color: #000000;
-          font-weight: 600;
+          font-weight: 700;
         }
 
         .invoice-items-table tfoot td {
-          background: #F3F4F6 !important;
-          border: 1.2px solid #000000 !important;
-          font-weight: 800;
+          background: #E5E7EB !important;
+          border: 1.5px solid #000000 !important;
+          font-weight: 900;
           color: #000000;
           padding: 7px 5px;
         }
@@ -434,10 +438,11 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .terms-left-box {
-          border: 1.2px solid #000000;
+          border: 1.5px solid #000000;
           border-radius: 4px;
           padding: 10px 12px;
-          font-size: 10.5px;
+          font-size: 11px;
+          font-weight: 700;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
@@ -447,7 +452,7 @@ const BillModal = ({ bill, onClose }) => {
         .totals-right-table {
           width: 100%;
           border-collapse: collapse;
-          font-size: 11.5px;
+          font-size: 12px;
           color: #000000;
         }
 
@@ -455,13 +460,13 @@ const BillModal = ({ bill, onClose }) => {
           padding: 4px 6px;
           border: none !important;
           color: #000000;
-          font-weight: 700;
+          font-weight: 800;
         }
 
         .totals-right-table tr.grand-row td {
-          border-top: 1.5px solid #000000 !important;
-          border-bottom: 1.5px solid #000000 !important;
-          font-size: 14.5px;
+          border-top: 2px solid #000000 !important;
+          border-bottom: 2px solid #000000 !important;
+          font-size: 15.5px;
           font-weight: 900;
           color: #000000;
           padding: 6px;
@@ -478,17 +483,18 @@ const BillModal = ({ bill, onClose }) => {
 
         .sig-block {
           text-align: center;
-          font-size: 11px;
-          font-weight: 700;
+          font-size: 11.5px;
+          font-weight: 800;
           color: #000000;
         }
 
         .sig-line {
-          border-top: 1.2px solid #000000;
+          border-top: 1.5px solid #000000;
           width: 160px;
           padding-top: 4px;
           margin-top: 32px;
           color: #000000;
+          font-weight: 800;
         }
 
         /* Print Settings */
@@ -532,7 +538,19 @@ const BillModal = ({ bill, onClose }) => {
           .invoice-outer-box {
             margin: 0 !important;
             padding: 12px 14px !important;
-            border: 2px solid #000000 !important;
+            border: 2.5px solid #000000 !important;
+            color: #000000 !important;
+          }
+          .invoice-outer-box *:not(.brand-name-header) {
+            color: #000000 !important;
+          }
+          .meta-table-right td,
+          .totals-right-table td {
+            border: none !important;
+          }
+          .totals-right-table tr.grand-row td {
+            border-top: 2px solid #000000 !important;
+            border-bottom: 2px solid #000000 !important;
           }
           .no-print {
             display: none !important;
@@ -636,6 +654,7 @@ const BillModal = ({ bill, onClose }) => {
                 onChange={e => {
                   setGoldRate(e.target.value)
                   persistMeta({ goldRate: e.target.value })
+                  saveTodayRates({ goldRate: e.target.value })
                 }}
                 style={{ width: '65px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
@@ -649,6 +668,7 @@ const BillModal = ({ bill, onClose }) => {
                 onChange={e => {
                   setSilverRate(e.target.value)
                   persistMeta({ silverRate: e.target.value })
+                  saveTodayRates({ silverRate: e.target.value })
                 }}
                 style={{ width: '60px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
@@ -721,13 +741,16 @@ const BillModal = ({ bill, onClose }) => {
             </div>
           </div>
 
-          {/* Today Gold & Silver Rate Strip inside Printable Bill */}
-          {(goldRate || silverRate) && (
-            <div className="today-rate-strip">
-              {goldRate && <span>Today Gold Rate (1g): ₹{Number(goldRate).toLocaleString('en-IN')}</span>}
-              {silverRate && <span>Today Silver Rate (1g): ₹{Number(silverRate).toLocaleString('en-IN')}</span>}
-            </div>
-          )}
+          {/* Today Gold & Silver Rate Strip inside Printable Bill (Always shown) */}
+          <div className="today-rate-strip">
+            <span>
+              Today Gold Rate (1g): {goldRate ? `₹${Number(goldRate).toLocaleString('en-IN')}` : '₹ ________'}
+            </span>
+            <span>|</span>
+            <span>
+              Today Silver Rate (1g): {silverRate ? `₹${Number(silverRate).toLocaleString('en-IN')}` : '₹ ________'}
+            </span>
+          </div>
 
           {/* Two Boxes: Details of Receiver | Invoice Info */}
           <div className="meta-boxes-grid">
@@ -736,13 +759,13 @@ const BillModal = ({ bill, onClose }) => {
                 Details of Receiver | Billed to:
               </div>
               <div className="meta-box-body">
-                <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#000000' }}>
+                <div style={{ fontSize: '14px', fontWeight: 900, color: '#000000' }}>
                   {bill.customerName || 'Walk-in Customer'}
                 </div>
-                <div style={{ marginTop: '2px', color: '#000000', fontWeight: 600 }}>
+                <div style={{ marginTop: '2px', color: '#000000', fontWeight: 700 }}>
                   Contact: {bill.mobile || '—'}
                 </div>
-                <div style={{ color: '#000000', fontSize: '11px', fontWeight: 600, marginTop: '2px' }}>
+                <div style={{ color: '#000000', fontSize: '11.5px', fontWeight: 700, marginTop: '2px' }}>
                   State: Tamil Nadu (33)
                 </div>
               </div>
@@ -756,14 +779,14 @@ const BillModal = ({ bill, onClose }) => {
                 <table className="meta-table-right">
                   <tbody>
                     <tr>
-                      <td style={{ color: '#000000', fontWeight: 700, width: '90px' }}>Invoice No</td>
-                      <td style={{ width: '10px', fontWeight: 700 }}>:</td>
-                      <td style={{ fontWeight: 800, color: '#000000' }}>IDH-{billShortNo}</td>
+                      <td style={{ color: '#000000', fontWeight: 800, width: '90px' }}>Invoice No</td>
+                      <td style={{ width: '10px', fontWeight: 800 }}>:</td>
+                      <td style={{ fontWeight: 900, color: '#000000' }}>IDH-{billShortNo}</td>
                     </tr>
                     <tr>
-                      <td style={{ color: '#000000', fontWeight: 700 }}>Date</td>
-                      <td style={{ fontWeight: 700 }}>:</td>
-                      <td style={{ fontWeight: 700, color: '#000000' }}>{bill.date ? new Date(bill.date).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}</td>
+                      <td style={{ color: '#000000', fontWeight: 800 }}>Date</td>
+                      <td style={{ fontWeight: 800 }}>:</td>
+                      <td style={{ fontWeight: 800, color: '#000000' }}>{bill.date ? new Date(bill.date).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -798,31 +821,31 @@ const BillModal = ({ bill, onClose }) => {
 
                 return (
                   <tr key={idx}>
-                    <td style={{ textAlign: 'center', color: '#000000', fontWeight: 700 }}>{idx + 1}</td>
+                    <td style={{ textAlign: 'center', color: '#000000', fontWeight: 800 }}>{idx + 1}</td>
                     <td>
-                      <div style={{ fontWeight: 800, color: '#000000' }}>
+                      <div style={{ fontWeight: 900, color: '#000000' }}>
                         {item.variant || item.subcategory || item.category}
                       </div>
-                      <div style={{ fontSize: '10px', color: '#000000', fontWeight: 600 }}>
+                      <div style={{ fontSize: '10.5px', color: '#000000', fontWeight: 700 }}>
                         {item.category} {item.detail ? `· ${item.detail}` : ''}
                       </div>
                     </td>
-                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#000000' }}>{purity}</td>
-                    <td style={{ textAlign: 'center', fontWeight: 700, color: '#000000' }}>{item.quantity || 1}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#000000' }}>{(item.weight || 0).toFixed(3)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#000000' }}>
+                    <td style={{ textAlign: 'center', fontWeight: 800, color: '#000000' }}>{purity}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 800, color: '#000000' }}>{item.quantity || 1}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>{(item.weight || 0).toFixed(3)}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>
                       {ratePerGram > 0 ? Number(ratePerGram.toFixed(1)).toLocaleString('en-IN') : '—'}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#000000' }}>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>
                       {taxable.toFixed(2)}
                     </td>
-                    <td style={{ textAlign: 'center', fontWeight: 800, color: '#000000' }}>
+                    <td style={{ textAlign: 'center', fontWeight: 900, color: '#000000' }}>
                       3%
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: '#000000' }}>
+                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>
                       {gstAmt.toFixed(2)}
                     </td>
-                    <td style={{ textAlign: 'right', fontWeight: 800, color: '#000000' }}>
+                    <td style={{ textAlign: 'right', fontWeight: 900, color: '#000000' }}>
                       {rowTotal.toFixed(2)}
                     </td>
                   </tr>
@@ -848,10 +871,10 @@ const BillModal = ({ bill, onClose }) => {
             {/* Left Box: Declaration, Terms & Amount in Words */}
             <div className="terms-left-box">
               <div>
-                <div style={{ fontWeight: 800, color: '#000000', marginBottom: '5px', textTransform: 'uppercase', fontSize: '10.5px' }}>
+                <div style={{ fontWeight: 900, color: '#000000', marginBottom: '5px', textTransform: 'uppercase', fontSize: '11px' }}>
                   Declaration &amp; Terms:
                 </div>
-                <div style={{ color: '#000000', lineHeight: '1.55', fontSize: '10px', fontWeight: 600 }}>
+                <div style={{ color: '#000000', lineHeight: '1.55', fontSize: '10.5px', fontWeight: 700 }}>
                   • 916 தங்கம் மற்றும் வெள்ளி நகைகள் ஆர்டரின் பேரில் சிறந்த முறையில் செய்து தரப்படும்.<br />
                   • வெள்ளி கொலுசுகளுக்கு செய்கூலி, சேதாரம் இல்லை.<br />
                   • Goods once sold can be exchanged with original bill within 7 days.<br />
@@ -859,18 +882,18 @@ const BillModal = ({ bill, onClose }) => {
                 </div>
               </div>
 
-              <div style={{ marginTop: '10px', paddingTop: '7px', borderTop: '1px dashed #000000' }}>
-                <span style={{ fontSize: '9.5px', color: '#000000', display: 'block', fontWeight: 800, textTransform: 'uppercase' }}>
+              <div style={{ marginTop: '10px', paddingTop: '7px', borderTop: '1.5px dashed #000000' }}>
+                <span style={{ fontSize: '10px', color: '#000000', display: 'block', fontWeight: 900, textTransform: 'uppercase' }}>
                   Amount in Words:
                 </span>
-                <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#000000' }}>
+                <span style={{ fontSize: '11px', fontWeight: 900, color: '#000000' }}>
                   {numberToEnglishWords(finalBillAmount)}
                 </span>
               </div>
             </div>
 
             {/* Right Box: Totals Breakdown Box (Discount deducted AFTER GST & Old Gold/Silver) */}
-            <div style={{ border: '1.2px solid #000000', borderRadius: '4px', padding: '8px 12px', background: '#FFFFFF' }}>
+            <div style={{ border: '1.5px solid #000000', borderRadius: '4px', padding: '8px 12px', background: '#FFFFFF' }}>
               <table className="totals-right-table">
                 <tbody>
                   <tr>
@@ -888,27 +911,27 @@ const BillModal = ({ bill, onClose }) => {
 
                   {oldGoldVal > 0 && (
                     <tr>
-                      <td style={{ color: '#991B1B' }}>Less Old Gold</td>
-                      <td style={{ textAlign: 'right', color: '#991B1B' }}>-₹{oldGoldVal.toLocaleString('en-IN')}</td>
+                      <td style={{ color: '#000000', fontWeight: 800 }}>Less Old Gold</td>
+                      <td style={{ textAlign: 'right', color: '#000000', fontWeight: 800 }}>-₹{oldGoldVal.toLocaleString('en-IN')}</td>
                     </tr>
                   )}
 
                   {oldSilverVal > 0 && (
                     <tr>
-                      <td style={{ color: '#991B1B' }}>Less Old Silver</td>
-                      <td style={{ textAlign: 'right', color: '#991B1B' }}>-₹{oldSilverVal.toLocaleString('en-IN')}</td>
+                      <td style={{ color: '#000000', fontWeight: 800 }}>Less Old Silver</td>
+                      <td style={{ textAlign: 'right', color: '#000000', fontWeight: 800 }}>-₹{oldSilverVal.toLocaleString('en-IN')}</td>
                     </tr>
                   )}
 
                   {discountVal > 0 && (
                     <tr>
-                      <td style={{ color: '#991B1B' }}>Less Discount (தள்ளுபடி)</td>
-                      <td style={{ textAlign: 'right', color: '#991B1B' }}>-₹{discountVal.toLocaleString('en-IN')}</td>
+                      <td style={{ color: '#000000', fontWeight: 800 }}>Less Discount (தள்ளுபடி)</td>
+                      <td style={{ textAlign: 'right', color: '#000000', fontWeight: 800 }}>-₹{discountVal.toLocaleString('en-IN')}</td>
                     </tr>
                   )}
 
                   {roundOff !== 0 && (
-                    <tr style={{ fontSize: '11px' }}>
+                    <tr style={{ fontSize: '11.5px' }}>
                       <td>Round Off</td>
                       <td style={{ textAlign: 'right' }}>{roundOff.toFixed(2)}</td>
                     </tr>
@@ -933,7 +956,7 @@ const BillModal = ({ bill, onClose }) => {
               <div style={{ height: '32px' }}></div>
               <div className="sig-line">
                 For இதயம் ஜூவல்லரி<br />
-                <span style={{ fontSize: '10px', color: '#000000', fontWeight: 700 }}>Authorised Signatory</span>
+                <span style={{ fontSize: '10.5px', color: '#000000', fontWeight: 800 }}>Authorised Signatory</span>
               </div>
             </div>
           </div>

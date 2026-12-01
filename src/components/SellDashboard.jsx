@@ -3,7 +3,7 @@ import { MASTER_DATA } from '../data/masterData'
 import { ShoppingCart, User, CreditCard, Trash2, Eye, Printer, PlusCircle, Scale, Tag, IndianRupee, Layers } from 'lucide-react'
 import BillModal from './BillModal'
 import { isWholesaleProduct } from '../utils/productUtils'
-import { buildBillFromSales } from '../utils/billUtils'
+import { buildBillFromSales, getTodayRates, saveTodayRates } from '../utils/billUtils'
 
 const CATEGORIES = Object.keys(MASTER_DATA)
 
@@ -12,8 +12,8 @@ const SellDashboard = ({ products = [], processSale, soldItems = [] }) => {
     category: '', subcategory: '', variant: '', detail: '', weight: '', quantity: '', grossAmount: '', discountAmt: ''
   })
   const [customer, setCustomer] = useState({ name: '', mobile: '' })
-  const [goldRate, setGoldRate] = useState('')
-  const [silverRate, setSilverRate] = useState('')
+  const [goldRate, setGoldRate] = useState(() => getTodayRates().goldRate)
+  const [silverRate, setSilverRate] = useState(() => getTodayRates().silverRate)
   const [oldSilverAmount, setOldSilverAmount] = useState('')
   const [oldGoldAmount, setOldGoldAmount] = useState('')
   const [cart, setCart] = useState([])
@@ -135,8 +135,6 @@ const SellDashboard = ({ products = [], processSale, soldItems = [] }) => {
 
       setCart([])
       setCustomer({ name: '', mobile: '' })
-      setGoldRate('')
-      setSilverRate('')
       setOldSilverAmount('')
       setOldGoldAmount('')
       setSaleDate(new Date().toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T'))
@@ -459,11 +457,27 @@ const SellDashboard = ({ products = [], processSale, soldItems = [] }) => {
           <div className="form-grid form-grid-2col mb-16">
             <div className="form-group">
               <label>இன்றைய தங்கம் விலை (Gold 1g ₹)</label>
-              <input type="number" placeholder="எ.கா. 7250" value={goldRate} onChange={e => setGoldRate(e.target.value)} />
+              <input
+                type="number"
+                placeholder="எ.கா. 7250"
+                value={goldRate}
+                onChange={e => {
+                  setGoldRate(e.target.value)
+                  saveTodayRates({ goldRate: e.target.value })
+                }}
+              />
             </div>
             <div className="form-group">
               <label>இன்றைய வெள்ளி விலை (Silver 1g ₹)</label>
-              <input type="number" placeholder="எ.கா. 105" value={silverRate} onChange={e => setSilverRate(e.target.value)} />
+              <input
+                type="number"
+                placeholder="எ.கா. 105"
+                value={silverRate}
+                onChange={e => {
+                  setSilverRate(e.target.value)
+                  saveTodayRates({ silverRate: e.target.value })
+                }}
+              />
             </div>
           </div>
 
