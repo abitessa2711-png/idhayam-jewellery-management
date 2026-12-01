@@ -1,22 +1,55 @@
-import React, { useState } from 'react'
-import { Printer, X } from 'lucide-react'
+import React, { useState, useRef, useEffect } from 'react'
+import { Printer, X, Share2, Download, CheckCircle2 } from 'lucide-react'
+import html2canvas from 'html2canvas'
 import billLogo from './bill_logo.png'
 import bisHallmark from './bis_hallmark.png'
+import { saveBillMeta } from '../utils/billUtils'
 
 const BillModal = ({ bill, onClose }) => {
-  if (!bill) return null
-  const items = bill.items || []
+  const invoiceRef = useRef(null)
+  const items = bill?.items || []
   const totalItemDiscounts = items.reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
 
-  const [goldRate, setGoldRate] = useState(bill.goldRate || '')
-  const [silverRate, setSilverRate] = useState(bill.silverRate || '')
-  const [oldSilverAmount, setOldSilverAmount] = useState(bill.oldSilverAmount || '')
-  const [oldGoldAmount, setOldGoldAmount] = useState(bill.oldGoldAmount || '')
+  const [goldRate, setGoldRate] = useState(bill?.goldRate || '')
+  const [silverRate, setSilverRate] = useState(bill?.silverRate || '')
+  const [oldSilverAmount, setOldSilverAmount] = useState(bill?.oldSilverAmount || '')
+  const [oldGoldAmount, setOldGoldAmount] = useState(bill?.oldGoldAmount || '')
   const [discountAmount, setDiscountAmount] = useState(
-    bill.discountAmount !== undefined && bill.discountAmount !== ''
+    bill?.discountAmount !== undefined && bill?.discountAmount !== ''
       ? bill.discountAmount
       : (totalItemDiscounts > 0 ? totalItemDiscounts.toString() : '')
   )
+  const [sharing, setSharing] = useState(false)
+  const [shareNotice, setShareNotice] = useState('')
+
+  useEffect(() => {
+    if (!bill) return
+    const itemDiscs = (bill.items || []).reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
+    setGoldRate(bill.goldRate || '')
+    setSilverRate(bill.silverRate || '')
+    setOldGoldAmount(bill.oldGoldAmount || '')
+    setOldSilverAmount(bill.oldSilverAmount || '')
+    setDiscountAmount(
+      bill.discountAmount !== undefined && bill.discountAmount !== ''
+        ? bill.discountAmount
+        : (itemDiscs > 0 ? itemDiscs.toString() : '')
+    )
+    setShareNotice('')
+  }, [bill])
+
+  const persistMeta = (patch) => {
+    if (!bill?.id) return
+    saveBillMeta(bill.id, {
+      goldRate,
+      silverRate,
+      oldGoldAmount,
+      oldSilverAmount,
+      discountAmount,
+      ...patch
+    })
+  }
+
+  if (!bill) return null
 
   const totalQty = items.reduce((s, i) => s + (parseInt(i.quantity) || 1), 0)
   const totalWeight = items.reduce((s, i) => s + (parseFloat(i.weight) || 0), 0)
@@ -42,8 +75,119 @@ const BillModal = ({ bill, onClose }) => {
   const finalBillAmount = Math.round(rawFinalAmount)
   const roundOff = Number((finalBillAmount - rawFinalAmount).toFixed(2))
 
+  const billShortNo = bill.id ? bill.id.toString().slice(-6) : Date.now().toString().slice(-6)
+  const fileName = `Idhayam_Bill_IDH-${billShortNo}.png`
+
   const handlePrint = () => {
     window.print()
+  }
+
+  const captureBillBlob = async () => {
+    if (!invoiceRef.current) throw new Error('Invoice element not ready')
+    const canvas = await html2canvas(invoiceRef.current, {
+      scale: 2,
+      backgroundColor: '#FFFFFF',
+      useCORS: true,
+      logging: false
+    })
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob)
+        else reject(new Error('Failed to generate bill image'))
+      }, 'image/png', 1.0)
+    })
+  }
+
+  const triggerDownload = (blob) => {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const handleDownloadImage = async () => {
+    setSharing(true)
+    setShareNotice('')
+    try {
+      const blob = await captureBillBlob()
+      triggerDownload(blob)
+      setShareNotice(`✅ பில் படம் (${fileName}) பதிவிறக்கம் செய்யப்பட்டது!`)
+    } catch (err) {
+      alert('படம் உருவாக்குவதில் பிழை: ' + err.message)
+    } finally {
+      setSharing(false)
+    }
+  }
+
+  const handleWhatsAppShare = async () => {
+    setSharing(true)
+    setShareNotice('')
+    try {
+      const blob = await captureBillBlob()
+      const file = new File([blob], fileName, { type: 'image/png' })
+      const custName = bill.customerName || 'Customer'
+      const summaryText = `இதயம் ஜூவல்லரி & நகை தொழிலகம்\nBill No: IDH-${billShortNo}\nCustomer: ${custName}\nTotal Qty: ${totalQty} pcs | Wt: ${totalWeight.toFixed(3)}g\nGrand Total: ₹${finalBillAmount.toLocaleString('en-IN')}.00\nநன்றி! மீண்டும் வருக!`
+
+      // 1. Try native OS / Mobile file share (attaches PNG directly to WhatsApp on mobile)
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `Idhayam Jewellery Bill - IDH-${billShortNo}`,
+            text: summaryText
+          })
+          setShareNotice('✅ பில் படம் வெற்றிகரமாக பகிரப்பட்டது!')
+          setSharing(false)
+          return
+        } catch (shareErr) {
+          if (shareErr.name === 'AbortError') {
+            setSharing(false)
+            return
+          }
+          // Fall through to clipboard + download + wa.me on desktop if native share fails
+        }
+      }
+
+      // 2. Desktop fallback: Copy image to clipboard + Download PNG + Open WhatsApp
+      let copiedToClipboard = false
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+          copiedToClipboard = true
+        } catch (clipErr) {
+          console.warn('Clipboard image write failed:', clipErr)
+        }
+      }
+
+      triggerDownload(blob)
+
+      const digits = (bill.mobile || '').replace(/\D/g, '')
+      let waPhone = ''
+      if (digits.length === 10) waPhone = `91${digits}`
+      else if (digits.length === 12 && digits.startsWith('91')) waPhone = digits
+      else if (digits.length > 10 && digits.startsWith('0')) waPhone = `91${digits.slice(-10)}`
+      else if (digits.length >= 10) waPhone = digits
+
+      const waUrl = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(summaryText)}`
+        : `https://wa.me/?text=${encodeURIComponent(summaryText)}`
+
+      window.open(waUrl, '_blank', 'noopener,noreferrer')
+
+      setShareNotice(
+        copiedToClipboard
+          ? '✅ பில் Image Copy & Download ஆகிவிட்டது! WhatsApp Chat-ல் Ctrl+V அழுத்தி Paste செய்யவும்!'
+          : `✅ பில் படம் (${fileName}) Download ஆகிவிட்டது! WhatsApp-ல் Attach செய்து அனுப்பவும்.`
+      )
+    } catch (err) {
+      alert('WhatsApp பகிர்வு பிழை: ' + err.message)
+    } finally {
+      setSharing(false)
+    }
   }
 
   // Convert numbers to words (Rupees in English)
@@ -180,6 +324,21 @@ const BillModal = ({ bill, onClose }) => {
           color: #000000;
           margin-top: 3px;
           letter-spacing: 0.5px;
+        }
+
+        .today-rate-strip {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 24px;
+          padding: 5px 12px;
+          margin: 0 0 10px 0;
+          border: 1.2px solid #000000;
+          border-radius: 4px;
+          background: #F9FAFB;
+          font-size: 11.5px;
+          font-weight: 800;
+          color: #000000;
         }
 
         /* Meta Info Boxes */
@@ -389,11 +548,37 @@ const BillModal = ({ bill, onClose }) => {
           padding: '12px 20px', borderRadius: '6px 6px 0 0'
         }}>
           {/* Row 1: Actions */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
             <span style={{ color: '#F0DFA8', fontWeight: 700, fontSize: '13.5px' }}>
               🧾 GST INVOICE (3% GST) அச்சு வடிவம்
             </span>
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                onClick={handleWhatsAppShare}
+                disabled={sharing}
+                style={{
+                  background: '#25D366',
+                  color: '#FFFFFF', border: 'none', padding: '6px 14px', borderRadius: '6px',
+                  fontWeight: 700, fontSize: '12.5px', cursor: sharing ? 'wait' : 'pointer',
+                  display: 'flex', alignItems: 'center', gap: '6px'
+                }}
+                title="பில் படத்தை WhatsApp-ல் அனுப்ப"
+              >
+                <Share2 size={14} /> {sharing ? 'தயாராகிறது...' : 'WhatsApp பில் படம்'}
+              </button>
+              <button
+                onClick={handleDownloadImage}
+                disabled={sharing}
+                style={{
+                  background: 'rgba(255,255,255,0.15)',
+                  color: '#F0DFA8', border: '1px solid rgba(240,223,168,0.4)', padding: '6px 12px', borderRadius: '6px',
+                  fontWeight: 700, fontSize: '12px', cursor: sharing ? 'wait' : 'pointer',
+                  display: 'flex', alignItems: 'center', gap: '5px'
+                }}
+                title="பில் படத்தை PNG-ஆக சேமிக்க"
+              >
+                <Download size={14} /> Image
+              </button>
               <button
                 onClick={handlePrint}
                 style={{
@@ -402,7 +587,7 @@ const BillModal = ({ bill, onClose }) => {
                   fontWeight: 700, fontSize: '12.5px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px'
                 }}
               >
-                <Printer size={15} /> பில் அச்சிடு (Print Bill)
+                <Printer size={15} /> பில் அச்சிடு (Print)
               </button>
               <button
                 onClick={onClose}
@@ -417,6 +602,25 @@ const BillModal = ({ bill, onClose }) => {
             </div>
           </div>
 
+          {shareNotice && (
+            <div style={{
+              background: 'rgba(37, 211, 102, 0.18)',
+              border: '1px solid #25D366',
+              color: '#ECFDF5',
+              padding: '6px 12px',
+              borderRadius: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              marginBottom: '8px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}>
+              <CheckCircle2 size={15} color="#4ADE80" />
+              <span>{shareNotice}</span>
+            </div>
+          )}
+
           {/* Row 2: Rate & Deduction Updates */}
           <div style={{
             display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap',
@@ -429,7 +633,10 @@ const BillModal = ({ bill, onClose }) => {
                 type="text"
                 placeholder="7250"
                 value={goldRate}
-                onChange={e => setGoldRate(e.target.value)}
+                onChange={e => {
+                  setGoldRate(e.target.value)
+                  persistMeta({ goldRate: e.target.value })
+                }}
                 style={{ width: '65px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
@@ -439,7 +646,10 @@ const BillModal = ({ bill, onClose }) => {
                 type="text"
                 placeholder="105"
                 value={silverRate}
-                onChange={e => setSilverRate(e.target.value)}
+                onChange={e => {
+                  setSilverRate(e.target.value)
+                  persistMeta({ silverRate: e.target.value })
+                }}
                 style={{ width: '60px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
@@ -449,7 +659,10 @@ const BillModal = ({ bill, onClose }) => {
                 type="text"
                 placeholder="0"
                 value={oldGoldAmount}
-                onChange={e => setOldGoldAmount(e.target.value)}
+                onChange={e => {
+                  setOldGoldAmount(e.target.value)
+                  persistMeta({ oldGoldAmount: e.target.value })
+                }}
                 style={{ width: '65px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
@@ -459,7 +672,10 @@ const BillModal = ({ bill, onClose }) => {
                 type="text"
                 placeholder="0"
                 value={oldSilverAmount}
-                onChange={e => setOldSilverAmount(e.target.value)}
+                onChange={e => {
+                  setOldSilverAmount(e.target.value)
+                  persistMeta({ oldSilverAmount: e.target.value })
+                }}
                 style={{ width: '65px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px' }}
               />
             </div>
@@ -469,15 +685,18 @@ const BillModal = ({ bill, onClose }) => {
                 type="text"
                 placeholder="0"
                 value={discountAmount}
-                onChange={e => setDiscountAmount(e.target.value)}
+                onChange={e => {
+                  setDiscountAmount(e.target.value)
+                  persistMeta({ discountAmount: e.target.value })
+                }}
                 style={{ width: '65px', padding: '2px 6px', borderRadius: '4px', border: '1px solid #C8A96A', background: '#0D1A17', color: '#FFFDF6', fontSize: '11px', fontWeight: 700 }}
               />
             </div>
           </div>
         </div>
 
-        {/* Printable Outer Box */}
-        <div className="invoice-outer-box">
+        {/* Printable / Capturable Outer Box */}
+        <div className="invoice-outer-box" ref={invoiceRef}>
 
           {/* Header Top: GST INVOICE + Logos */}
           <div className="invoice-header-top">
@@ -501,6 +720,14 @@ const BillModal = ({ bill, onClose }) => {
               <img src={bisHallmark} alt="BIS Hallmark" style={{ height: '54px', objectFit: 'contain', marginTop: '4px' }} />
             </div>
           </div>
+
+          {/* Today Gold & Silver Rate Strip inside Printable Bill */}
+          {(goldRate || silverRate) && (
+            <div className="today-rate-strip">
+              {goldRate && <span>Today Gold Rate (1g): ₹{Number(goldRate).toLocaleString('en-IN')}</span>}
+              {silverRate && <span>Today Silver Rate (1g): ₹{Number(silverRate).toLocaleString('en-IN')}</span>}
+            </div>
+          )}
 
           {/* Two Boxes: Details of Receiver | Invoice Info */}
           <div className="meta-boxes-grid">
@@ -531,7 +758,7 @@ const BillModal = ({ bill, onClose }) => {
                     <tr>
                       <td style={{ color: '#000000', fontWeight: 700, width: '90px' }}>Invoice No</td>
                       <td style={{ width: '10px', fontWeight: 700 }}>:</td>
-                      <td style={{ fontWeight: 800, color: '#000000' }}>IDH-{bill.id ? bill.id.toString().slice(-6) : Date.now().toString().slice(-6)}</td>
+                      <td style={{ fontWeight: 800, color: '#000000' }}>IDH-{billShortNo}</td>
                     </tr>
                     <tr>
                       <td style={{ color: '#000000', fontWeight: 700 }}>Date</td>

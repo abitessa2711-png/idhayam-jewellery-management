@@ -3,10 +3,11 @@ import { MASTER_DATA } from '../data/masterData'
 import { ShoppingCart, User, CreditCard, Trash2, Eye, Printer, PlusCircle, Scale, Tag, IndianRupee, Layers } from 'lucide-react'
 import BillModal from './BillModal'
 import { isWholesaleProduct } from '../utils/productUtils'
+import { buildBillFromSales } from '../utils/billUtils'
 
 const CATEGORIES = Object.keys(MASTER_DATA)
 
-const SellDashboard = ({ products = [], processSale }) => {
+const SellDashboard = ({ products = [], processSale, soldItems = [] }) => {
   const [formData, setFormData] = useState({
     category: '', subcategory: '', variant: '', detail: '', weight: '', quantity: '', grossAmount: '', discountAmt: ''
   })
@@ -158,8 +159,19 @@ const SellDashboard = ({ products = [], processSale }) => {
           <p className="text-sub">Process customer sales and generate professional invoices</p>
         </div>
         <div className="flex" style={{ gap: '10px' }}>
-          {lastBill && (
-            <button className="btn btn-ghost" onClick={() => setShowBill(lastBill)} style={{ gap: '6px' }}>
+          {(lastBill || soldItems.length > 0) && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                if (lastBill) {
+                  setShowBill(lastBill)
+                } else if (soldItems.length > 0) {
+                  const latestSale = soldItems[soldItems.length - 1]
+                  setShowBill(buildBillFromSales(latestSale, soldItems))
+                }
+              }}
+              style={{ gap: '6px' }}
+            >
               <Eye size={16} /> கடைசி பில் (View Last Bill)
             </button>
           )}
@@ -574,7 +586,7 @@ const SellDashboard = ({ products = [], processSale }) => {
         </div>
       </div>
 
-      {showBill && <BillModal bill={showBill} onClose={() => setShowBill(null)} />}
+      {showBill && <BillModal key={showBill.id || 'preview'} bill={showBill} onClose={() => setShowBill(null)} />}
     </div>
   )
 }

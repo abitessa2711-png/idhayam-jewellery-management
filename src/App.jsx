@@ -12,6 +12,7 @@ import StockDashboard from './components/StockDashboard'
 import { supabase }   from './supabaseClient'
 import OldBuyback     from './components/OldBuyback'
 import { isWholesaleItem } from './utils/productUtils'
+import { saveBillMeta } from './utils/billUtils'
 
 export default function App() {
   // ── Auth ───────────────────────────────────────────────────────────────────
@@ -582,145 +583,166 @@ export default function App() {
       if (saleHistoryErr) throw saleHistoryErr
     }
 
+    // Save bill rates/deductions metadata locally so past bills retain gold/silver rates and old gold/silver
+    const itemDiscountsSum = cartItems.reduce((s, i) => s + (parseFloat(i.discountAmount) || 0), 0)
+    saveBillMeta(billId, {
+      goldRate: goldRate || '',
+      silverRate: silverRate || '',
+      oldGoldAmount: oldGoldAmount || '',
+      oldSilverAmount: oldSilverAmount || '',
+      discountAmount: itemDiscountsSum > 0 ? itemDiscountsSum.toString() : ''
+    })
+
     await loadData()
 
     return { id: billId, customerName, mobile, items: cartItems, date, goldRate, silverRate, oldSilverAmount, oldGoldAmount }
   }
 
+  const restoreAndDeleteSingleSale = async (id) => {
+    // 1. Fetch sale entry to be deleted
+    const { data: sale, error: fetchErr } = await supabase
+      .from('sales')
+      .select('*')
+      .eq('id', id)
+      .single()
+
+    if (fetchErr || !sale) {
+      throw new Error('விற்பனைப் பதிவு கண்டறியப்படவில்லை (Sale entry not found)')
+    }
+
+    const saleQty = parseInt(sale.quantity || 1)
+    const saleWt = parseFloat(sale.weight || 0)
+
+    // 2. Lookup Category ID
+    let category = dbCategories.find(c => c.name === sale.category)
+    if (!category) {
+      const { data: cData } = await supabase.from('categories').select('*').eq('name', sale.category).maybeSingle()
+      category = cData
+    }
+
+    // 3. Lookup Subcategory ID
+    let subcategory = null
+    if (sale.subcategory && category) {
+      subcategory = dbSubcategories.find(s => s.name === sale.subcategory && s.category_id === category.id)
+      if (!subcategory) {
+        const { data: sData } = await supabase.from('subcategories').select('*').eq('category_id', category.id).eq('name', sale.subcategory).maybeSingle()
+        subcategory = sData
+      }
+    }
+
+    // 4. Lookup Variant ID
+    let variant = null
+    if (sale.variant && category) {
+      variant = dbVariants.find(v => v.name === sale.variant && v.category_id === category.id && v.subcategory_id === (subcategory?.id || null))
+      if (!variant) {
+        const { data: vData } = await supabase.from('variants').select('*').eq('category_id', category.id).eq('subcategory_id', subcategory?.id || null).eq('name', sale.variant).maybeSingle()
+        variant = vData
+      }
+    }
+
+    // 5. Restore stock to stock_entries
+    if (category) {
+      const isWholesale = isWholesaleItem(sale.category, sale.subcategory, sale.variant, sale.detail)
+
+      if (isWholesale) {
+        const { data: existingStock } = await supabase
+          .from('stock_entries')
+          .select('*')
+          .eq('category_id', category.id)
+          .eq('subcategory_id', subcategory?.id || null)
+          .eq('variant_id', variant?.id || null)
+          .eq('detail', sale.detail || '')
+
+        if (existingStock && existingStock.length > 0) {
+          const currentEntry = existingStock[0]
+          const updatedQty = (parseInt(currentEntry.quantity) || 0) + saleQty
+          const updatedWeight = (parseFloat(currentEntry.weight) || 0) + saleWt
+          await supabase
+            .from('stock_entries')
+            .update({
+              quantity: updatedQty,
+              weight: parseFloat(updatedWeight.toFixed(3))
+            })
+            .eq('id', currentEntry.id)
+        } else {
+          await supabase.from('stock_entries').insert({
+            category_id: category.id,
+            subcategory_id: subcategory?.id || null,
+            variant_id: variant?.id || null,
+            detail: sale.detail || '',
+            weight: saleWt,
+            quantity: saleQty
+          })
+        }
+      } else {
+        const { data: existingStock } = await supabase
+          .from('stock_entries')
+          .select('*')
+          .eq('category_id', category.id)
+          .eq('subcategory_id', subcategory?.id || null)
+          .eq('variant_id', variant?.id || null)
+          .eq('detail', sale.detail || '')
+          .eq('weight', saleWt)
+
+        if (existingStock && existingStock.length > 0) {
+          const currentEntry = existingStock[0]
+          const updatedQty = (parseInt(currentEntry.quantity) || 0) + saleQty
+          await supabase
+            .from('stock_entries')
+            .update({ quantity: updatedQty })
+            .eq('id', currentEntry.id)
+        } else {
+          await supabase.from('stock_entries').insert({
+            category_id: category.id,
+            subcategory_id: subcategory?.id || null,
+            variant_id: variant?.id || null,
+            detail: sale.detail || '',
+            weight: saleWt,
+            quantity: saleQty
+          })
+        }
+      }
+
+      // 6. Log to ledger (type ADD)
+      await supabase.from('ledger').insert({
+        type: 'ADD',
+        category_name: sale.category,
+        subcategory_name: sale.subcategory || null,
+        variant_name: sale.variant || null,
+        weight: saleWt
+      })
+    }
+
+    // 7. Delete sale entry permanently from sales table
+    const { data: delResult, error: deleteErr } = await supabase.from('sales').delete().eq('id', id).select()
+    if (deleteErr) {
+      throw new Error('விற்பனைப் பதிவை நீக்குவதில் பிழை (Failed to delete sale): ' + deleteErr.message)
+    }
+    if (!delResult || delResult.length === 0) {
+      await supabase.from('sales').delete().eq('id', id)
+    }
+  }
+
   const deleteSale = async (id) => {
     try {
-      // 1. Fetch sale entry to be deleted
-      const { data: sale, error: fetchErr } = await supabase
-        .from('sales')
-        .select('*')
-        .eq('id', id)
-        .single()
-
-      if (fetchErr || !sale) {
-        throw new Error('விற்பனைப் பதிவு கண்டறியப்படவில்லை (Sale entry not found)')
-      }
-
-      const saleQty = parseInt(sale.quantity || 1)
-      const saleWt = parseFloat(sale.weight || 0)
-
-      // 2. Lookup Category ID
-      let category = dbCategories.find(c => c.name === sale.category)
-      if (!category) {
-        const { data: cData } = await supabase.from('categories').select('*').eq('name', sale.category).maybeSingle()
-        category = cData
-      }
-
-      // 3. Lookup Subcategory ID
-      let subcategory = null
-      if (sale.subcategory && category) {
-        subcategory = dbSubcategories.find(s => s.name === sale.subcategory && s.category_id === category.id)
-        if (!subcategory) {
-          const { data: sData } = await supabase.from('subcategories').select('*').eq('category_id', category.id).eq('name', sale.subcategory).maybeSingle()
-          subcategory = sData
-        }
-      }
-
-      // 4. Lookup Variant ID
-      let variant = null
-      if (sale.variant && category) {
-        variant = dbVariants.find(v => v.name === sale.variant && v.category_id === category.id && v.subcategory_id === (subcategory?.id || null))
-        if (!variant) {
-          const { data: vData } = await supabase.from('variants').select('*').eq('category_id', category.id).eq('subcategory_id', subcategory?.id || null).eq('name', sale.variant).maybeSingle()
-          variant = vData
-        }
-      }
-
-      // 5. Restore stock to stock_entries
-      if (category) {
-        const isWholesale = isWholesaleItem(sale.category, sale.subcategory, sale.variant, sale.detail)
-
-        if (isWholesale) {
-          // For Wholesale (மெட்டி & பாம்பே கொலுசு):
-          // Find the wholesale batch for this category + subcategory + variant + detail
-          const { data: existingStock } = await supabase
-            .from('stock_entries')
-            .select('*')
-            .eq('category_id', category.id)
-            .eq('subcategory_id', subcategory?.id || null)
-            .eq('variant_id', variant?.id || null)
-            .eq('detail', sale.detail || '')
-
-          if (existingStock && existingStock.length > 0) {
-            const currentEntry = existingStock[0]
-            const updatedQty = (parseInt(currentEntry.quantity) || 0) + saleQty
-            const updatedWeight = (parseFloat(currentEntry.weight) || 0) + saleWt
-            await supabase
-              .from('stock_entries')
-              .update({ 
-                quantity: updatedQty,
-                weight: parseFloat(updatedWeight.toFixed(3))
-              })
-              .eq('id', currentEntry.id)
-          } else {
-            await supabase.from('stock_entries').insert({
-              category_id: category.id,
-              subcategory_id: subcategory?.id || null,
-              variant_id: variant?.id || null,
-              detail: sale.detail || '',
-              weight: saleWt,
-              quantity: saleQty
-            })
-          }
-        } else {
-          // For Retail items:
-          const { data: existingStock } = await supabase
-            .from('stock_entries')
-            .select('*')
-            .eq('category_id', category.id)
-            .eq('subcategory_id', subcategory?.id || null)
-            .eq('variant_id', variant?.id || null)
-            .eq('detail', sale.detail || '')
-            .eq('weight', saleWt)
-
-          if (existingStock && existingStock.length > 0) {
-            const currentEntry = existingStock[0]
-            const updatedQty = (parseInt(currentEntry.quantity) || 0) + saleQty
-            await supabase
-              .from('stock_entries')
-              .update({ quantity: updatedQty })
-              .eq('id', currentEntry.id)
-          } else {
-            await supabase.from('stock_entries').insert({
-              category_id: category.id,
-              subcategory_id: subcategory?.id || null,
-              variant_id: variant?.id || null,
-              detail: sale.detail || '',
-              weight: saleWt,
-              quantity: saleQty
-            })
-          }
-        }
-
-        // 6. Log to ledger (type ADD)
-        await supabase.from('ledger').insert({
-          type: 'ADD',
-          category_name: sale.category,
-          subcategory_name: sale.subcategory || null,
-          variant_name: sale.variant || null,
-          weight: saleWt
-        })
-      }
-
-      // 7. Delete sale entry permanently from sales table
-      const { data: delResult, error: deleteErr } = await supabase.from('sales').delete().eq('id', id).select()
-      if (deleteErr) {
-        throw new Error('விற்பனைப் பதிவை நீக்குவதில் பிழை (Failed to delete sale): ' + deleteErr.message)
-      }
-      if (!delResult || delResult.length === 0) {
-        // Fallback if select() is blocked by RLS return: attempt basic delete
-        await supabase.from('sales').delete().eq('id', id)
-      }
-
-      // 8. Refresh live stock & sales state
+      await restoreAndDeleteSingleSale(id)
       await loadData()
       alert("விற்பனைப் பதிவு நீக்கப்பட்டு, அந்த நகை மீண்டும் இருப்புச் சரக்கில் (Live Stock) வெற்றிகரமாக சேர்க்கப்பட்டது! (Sale deleted and item restored to Live Stock successfully)")
     } catch (err) {
       console.error("Error deleting sale & restoring stock:", err)
+      alert("பிழை: " + err.message)
+    }
+  }
+
+  const deleteBill = async (saleIds = []) => {
+    try {
+      for (const id of saleIds) {
+        await restoreAndDeleteSingleSale(id)
+      }
+      await loadData()
+      alert("பில் நீக்கப்பட்டு, அதிலிருந்த நகைகள் அனைத்தும் மீண்டும் இருப்புச் சரக்கில் (Live Stock) வெற்றிகரமாக சேர்க்கப்பட்டன! (Bill deleted and all items restored to Live Stock)")
+    } catch (err) {
+      console.error("Error deleting bill & restoring stock:", err)
       alert("பிழை: " + err.message)
     }
   }
@@ -736,8 +758,8 @@ export default function App() {
     dashboard: <Dashboard      products={products}   sales={soldItems}  setActiveTab={setActiveTab} />,
     stock:     <StockDashboard products={products}   onDelete={deleteProduct} onClearAllStock={clearAllStockData} role={user?.role} />,
     add:       <AddStock       onAddProduct={addProduct} />,
-    sell:      <SellDashboard  products={products}   processSale={processSale} />,
-    sold:        <SoldItems      soldItems={soldItems} onDeleteSale={deleteSale} />,
+    sell:      <SellDashboard  products={products}   processSale={processSale} soldItems={soldItems} />,
+    sold:        <SoldItems      soldItems={soldItems} onDeleteSale={deleteSale} onDeleteBill={deleteBill} />,
     old_buyback: <OldBuyback     buybacks={buybacks}   onAddBuyback={addBuyback} onDeleteBuyback={deleteBuyback} />,
     reports:     <Reports        products={products}   soldItems={soldItems} role={user?.role} deleteProduct={deleteProduct} />
   }
