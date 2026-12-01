@@ -3,6 +3,7 @@ import { Printer, X, Share2, Download, CheckCircle2 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import billLogo from './bill_logo.png'
 import bisHallmark from './bis_hallmark.png'
+import eagleWatermark from './eagle_watermark.png'
 import { saveBillMeta, getTodayRates, saveTodayRates } from '../utils/billUtils'
 
 const BillModal = ({ bill, onClose }) => {
@@ -269,6 +270,33 @@ const BillModal = ({ bill, onClose }) => {
           box-sizing: border-box;
           color: #000000;
           -webkit-font-smoothing: antialiased;
+          position: relative;
+          overflow: hidden;
+        }
+
+        .invoice-watermark-layer {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          pointer-events: none;
+          z-index: 1;
+        }
+
+        .invoice-watermark-img {
+          width: 78%;
+          max-width: 560px;
+          height: auto;
+          object-fit: contain;
+        }
+
+        .invoice-foreground {
+          position: relative;
+          z-index: 2;
         }
 
         /* Top Header */
@@ -338,7 +366,7 @@ const BillModal = ({ bill, onClose }) => {
           margin: 0 0 10px 0;
           border: 1.5px solid #000000;
           border-radius: 4px;
-          background: #FFFFFF;
+          background: transparent;
           font-size: 12px;
           font-weight: 900;
           color: #000000;
@@ -357,11 +385,11 @@ const BillModal = ({ bill, onClose }) => {
           border: 1.5px solid #000000;
           border-radius: 4px;
           overflow: hidden;
-          background: #FFFFFF !important;
+          background: transparent !important;
         }
 
         .meta-box-header {
-          background: #E5E7EB;
+          background: rgba(229, 231, 235, 0.72);
           border-bottom: 1.5px solid #000000;
           padding: 5px 10px;
           font-size: 11.5px;
@@ -403,7 +431,7 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .invoice-items-table th {
-          background: #E5E7EB !important;
+          background: rgba(229, 231, 235, 0.72) !important;
           color: #000000 !important;
           border: 1.5px solid #000000 !important;
           padding: 7px 5px;
@@ -416,13 +444,13 @@ const BillModal = ({ bill, onClose }) => {
           border: 1.2px solid #000000 !important;
           padding: 7px 5px;
           vertical-align: middle;
-          background: #FFFFFF !important;
+          background: transparent !important;
           color: #000000;
           font-weight: 700;
         }
 
         .invoice-items-table tfoot td {
-          background: #E5E7EB !important;
+          background: rgba(229, 231, 235, 0.72) !important;
           border: 1.5px solid #000000 !important;
           font-weight: 900;
           color: #000000;
@@ -718,6 +746,13 @@ const BillModal = ({ bill, onClose }) => {
         {/* Printable / Capturable Outer Box */}
         <div className="invoice-outer-box" ref={invoiceRef}>
 
+          {/* Subtle Blended Eagle Watermark Background */}
+          <div className="invoice-watermark-layer" aria-hidden="true">
+            <img src={eagleWatermark} alt="" className="invoice-watermark-img" />
+          </div>
+
+          <div className="invoice-foreground">
+
           {/* Header Top: GST INVOICE + Logos */}
           <div className="invoice-header-top">
             <div style={{ width: '85px', textAlign: 'left' }}>
@@ -893,7 +928,7 @@ const BillModal = ({ bill, onClose }) => {
             </div>
 
             {/* Right Box: Totals Breakdown Box (Discount deducted AFTER GST & Old Gold/Silver) */}
-            <div style={{ border: '1.5px solid #000000', borderRadius: '4px', padding: '8px 12px', background: '#FFFFFF' }}>
+            <div style={{ border: '1.5px solid #000000', borderRadius: '4px', padding: '8px 12px', background: 'transparent' }}>
               <table className="totals-right-table">
                 <tbody>
                   <tr>
@@ -959,6 +994,8 @@ const BillModal = ({ bill, onClose }) => {
                 <span style={{ fontSize: '10.5px', color: '#000000', fontWeight: 800 }}>Authorised Signatory</span>
               </div>
             </div>
+          </div>
+
           </div>
 
         </div>
