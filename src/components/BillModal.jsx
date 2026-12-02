@@ -288,8 +288,8 @@ const BillModal = ({ bill, onClose }) => {
         }
 
         .invoice-watermark-img {
-          width: 78%;
-          max-width: 560px;
+          width: 92%;
+          max-width: 680px;
           height: auto;
           object-fit: contain;
         }
