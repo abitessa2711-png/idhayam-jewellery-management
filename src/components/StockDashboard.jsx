@@ -1,7 +1,13 @@
 import React, { useState } from 'react'
-import { Trash2, Search, Filter, RotateCcw } from 'lucide-react'
+import { Trash2, Search, Filter, RotateCcw, Calendar } from 'lucide-react'
 import { MASTER_DATA } from '../data/masterData'
 import { isWholesaleProduct, getItemTotalWeight } from '../utils/productUtils'
+
+const getLocalDateStr = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('sv-SE')
+}
 
 const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admin' }) => {
   const [searchQuery, setSearchQuery] = useState('')
@@ -9,6 +15,8 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
   const [selectedSubcategory, setSelectedSubcategory] = useState('')
   const [selectedVariant, setSelectedVariant] = useState('')
   const [selectedDetail, setSelectedDetail] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
 
   const availableProducts = products.filter(p => (parseFloat(p.weight) || 0) > 0 && (parseInt(p.quantity) || 0) > 0)
 
@@ -80,9 +88,17 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
     setSelectedSubcategory('')
     setSelectedVariant('')
     setSelectedDetail('')
+    setDateFrom('')
+    setDateTo('')
   }
 
-  const hasActiveFilters = searchQuery || selectedCategory || selectedSubcategory || selectedVariant || selectedDetail
+  const handleTodayFilter = () => {
+    const today = new Date().toLocaleDateString('sv-SE')
+    setDateFrom(today)
+    setDateTo(today)
+  }
+
+  const hasActiveFilters = searchQuery || selectedCategory || selectedSubcategory || selectedVariant || selectedDetail || dateFrom || dateTo
 
   // Filter products based on search query and selected filters
   const filteredProducts = availableProducts.filter(p => {
@@ -90,6 +106,10 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
     const matchesSubcategory = selectedSubcategory ? p.subcategory === selectedSubcategory : true
     const matchesVariant = selectedVariant ? p.variant === selectedVariant : true
     const matchesDetail = selectedDetail ? p.detail === selectedDetail : true
+
+    const itemDate = getLocalDateStr(p.createdAt)
+    const matchesDateFrom = dateFrom ? (itemDate && itemDate >= dateFrom) : true
+    const matchesDateTo = dateTo ? (itemDate && itemDate <= dateTo) : true
     
     const term = searchQuery.toLowerCase().trim()
     const matchesSearch = term ? (
@@ -99,7 +119,7 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
       (p.detail || '').toLowerCase().includes(term)
     ) : true
 
-    return matchesCategory && matchesSubcategory && matchesVariant && matchesDetail && matchesSearch
+    return matchesCategory && matchesSubcategory && matchesVariant && matchesDetail && matchesDateFrom && matchesDateTo && matchesSearch
   })
 
   // Calculations for stats card
@@ -208,6 +228,50 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
             </div>
           )}
         </div>
+
+        {/* Date Range Filter Row */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed var(--border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-sub)' }}>
+            <Calendar size={15} color="var(--gold)" />
+            <span>சேர்க்கப்பட்ட தேதி (Added Date Range):</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-sub)' }}>முதல் (From):</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={e => setDateFrom(e.target.value)}
+              style={{ height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg)', fontSize: '13px' }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-sub)' }}>வரை (To):</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={e => setDateTo(e.target.value)}
+              style={{ height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg)', fontSize: '13px' }}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={handleTodayFilter}
+            style={{ fontSize: '12px', padding: '6px 12px', height: '36px', border: '1px solid var(--border)' }}
+          >
+            இன்று (Today)
+          </button>
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => { setDateFrom(''); setDateTo('') }}
+              style={{ fontSize: '12px', padding: '6px 10px', height: '36px', color: 'var(--danger)' }}
+            >
+              தேதி நீக்கு (Clear Date)
+            </button>
+          )}
+        </div>
       </div>
 
       {filteredProducts.length === 0 ? (
@@ -221,6 +285,10 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
               <thead>
                 <tr>
                   <th className="hide-mobile" style={{ width: '60px', textAlign: 'center' }}>வ.எண்</th>
+                  <th className="hide-mobile">
+                    தேதி<br />
+                    <span style={{ fontSize: '10px', opacity: 0.7, fontWeight: 'normal', textTransform: 'none' }}>Added Date</span>
+                  </th>
                   <th className="hide-mobile">
                     பிரிவு<br />
                     <span style={{ fontSize: '10px', opacity: 0.7, fontWeight: 'normal', textTransform: 'none' }}>Category</span>
@@ -254,9 +322,13 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
                 {filteredProducts.map((item, idx) => {
                   const isWholesale = isWholesaleProduct(item)
                   const itemTotalWeight = getItemTotalWeight(item)
+                  const addedDateFormatted = item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-IN') : '—'
                   return (
                     <tr key={item.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td className="hide-mobile" style={{ textAlign: 'center', color: 'var(--text-sub)', fontWeight: 500 }}>{idx + 1}</td>
+                      <td className="hide-mobile" style={{ fontSize: '12px', color: 'var(--text-sub)', whiteSpace: 'nowrap' }}>
+                        {addedDateFormatted}
+                      </td>
                       <td className="hide-mobile">
                         <span style={{
                           background: isWholesale ? 'rgba(46, 125, 50, 0.08)' : 'rgba(212, 175, 55, 0.08)',
@@ -281,7 +353,7 @@ const StockDashboard = ({ products = [], onDelete, onClearAllStock, role = 'admi
                           </span>
                         )}
                         <div className="show-mobile" style={{ fontSize: '11px', color: 'var(--gold)', fontWeight: 'normal', marginTop: '2px' }}>
-                          {item.category}
+                          {item.category} · {addedDateFormatted}
                         </div>
                         {item.detail && !item.detail.includes('#') && (
                           <div className="show-mobile" style={{ fontSize: '11px', color: 'var(--text-sub)', fontWeight: 'normal', marginTop: '2px' }}>
